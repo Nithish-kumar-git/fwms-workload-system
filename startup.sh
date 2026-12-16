@@ -61,21 +61,30 @@ psql $DATABASE_URL -q -c "CREATE TABLE IF NOT EXISTS schema_migrations (
     applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );"
 
-ledger_rows=$(psql $DATABASE_URL -tA -c "SELECT count(*) FROM schema_migrations;")
-has_staff=$(psql $DATABASE_URL -tA -c "SELECT to_regclass('public.staff') IS NOT NULL;")
+# Any failed ledger query aborts the start-up rather than being read as
+# "not applied", which would re-run destructive migrations.
+ledger_rows=$(psql $DATABASE_URL -v ON_ERROR_STOP=1 -tA -c "SELECT count(*) FROM schema_migrations;") \
+    || { echo "LEDGER CHECK FAILED"; exit 1; }
+has_staff=$(psql $DATABASE_URL -v ON_ERROR_STOP=1 -tA -c "SELECT to_regclass('public.staff') IS NOT NULL;") \
+    || { echo "LEDGER CHECK FAILED"; exit 1; }
 
 if [ "$ledger_rows" = "0" ] && [ "$has_staff" = "t" ]; then
     # Existing database (e.g. production) that was migrated by the old
     # run-everything-on-boot script: every listed file has already been
     # applied, so record them without running them again.
     echo "Existing database without migration ledger: recording baseline"
+    # One statement, so the baseline is recorded completely or not at all.
+    values=""
     for f in $MIGRATIONS; do
-        psql $DATABASE_URL -q -c "INSERT INTO schema_migrations (filename) VALUES ('$f') ON CONFLICT DO NOTHING;"
+        values="$values${values:+,}('$f')"
     done
+    psql $DATABASE_URL -v ON_ERROR_STOP=1 -q -c "INSERT INTO schema_migrations (filename) VALUES $values ON CONFLICT DO NOTHING;" \
+        || { echo "BASELINE FAILED"; exit 1; }
 fi
 
 run_migration() {
-    applied=$(psql $DATABASE_URL -tA -c "SELECT 1 FROM schema_migrations WHERE filename = '$1';")
+    applied=$(psql $DATABASE_URL -v ON_ERROR_STOP=1 -tA -c "SELECT 1 FROM schema_migrations WHERE filename = '$1';") \
+        || { echo "LEDGER CHECK FAILED for $1"; exit 1; }
     if [ "$applied" = "1" ]; then
         echo "Already applied: $1"
         return 0
