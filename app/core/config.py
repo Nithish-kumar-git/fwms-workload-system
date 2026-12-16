@@ -119,6 +119,14 @@ class Settings(BaseSettings):
     
     # Development auth bypass (NEVER enable in production)
     DEV_AUTH_BYPASS: bool = False
+
+    # Public one-click demo login. Issues an HOD token to anyone, so it must stay
+    # off for the institutional deployment; enable only on an isolated
+    # synthetic-data demo backend.
+    DEMO_LOGIN_ENABLED: bool = False
+
+    # Diagnostic /api/debug routes. Off unless explicitly enabled.
+    ENABLE_DEBUG_ROUTES: bool = False
     
     
     class Config:
@@ -158,6 +166,11 @@ class Settings(BaseSettings):
             #     raise ValueError("SESSION_BACKEND must be 'redis' in production (memory backend loses sessions on restart)")
             
             # Block development auth bypass in production — FAIL CLOSED
+            if self.DEMO_LOGIN_ENABLED:
+                raise RuntimeError(
+                    "FATAL: DEMO_LOGIN_ENABLED=true is FORBIDDEN in production. "
+                    "Use an isolated synthetic demo backend instead."
+                )
             if self.DEV_AUTH_BYPASS:
                 raise RuntimeError(
                     "FATAL: DEV_AUTH_BYPASS=true is FORBIDDEN in production. "

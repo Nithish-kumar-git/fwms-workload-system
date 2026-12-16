@@ -46,17 +46,18 @@ def create_app() -> FastAPI:
     
     # CORS middleware - allow frontend access
     frontend_url = os.environ.get('FRONTEND_URL', 'http://localhost:5173')
+    allowed_origins = [
+        'http://localhost:5173',
+        'http://localhost:5174',
+        'http://localhost:5175',
+        'http://localhost:5176',
+        'http://localhost:3000',
+        'https://fwms-workload-system.vercel.app',
+        frontend_url,
+    ]
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=[
-            'http://localhost:5173',
-            'http://localhost:5174',
-            'http://localhost:5175',
-            'http://localhost:5176',
-            'http://localhost:3000',
-            'https://fwms-workload-system.vercel.app',
-            frontend_url
-        ],
+        allow_origins=allowed_origins,
         allow_credentials=True,
         allow_methods=['*'],
         allow_headers=['*'],
@@ -69,14 +70,21 @@ def create_app() -> FastAPI:
     
     @app.exception_handler(Exception)
     async def global_exception_handler(request: Request, exc: Exception):
-        import traceback
+        # Log the full error server-side only; never return tracebacks or
+        # exception text (they can contain SQL, data or configuration).
+        logger.exception("Unhandled error on %s %s", request.method, request.url.path)
+        headers = {}
+        origin = request.headers.get("origin")
+        if origin and origin in allowed_origins:
+            headers = {
+                "Access-Control-Allow-Origin": origin,
+                "Access-Control-Allow-Credentials": "true",
+                "Vary": "Origin",
+            }
         return JSONResponse(
             status_code=500,
-            content={"detail": str(exc), "traceback": traceback.format_exc()},
-            headers={
-                "Access-Control-Allow-Origin": "https://fwms-workload-system.vercel.app",
-                "Access-Control-Allow-Credentials": "true",
-            },
+            content={"detail": "Internal server error"},
+            headers=headers,
         )
     
     # Add middleware (order matters: last added = first executed)
@@ -98,7 +106,8 @@ def create_app() -> FastAPI:
     app.include_router(subjects_router.router)
     app.include_router(curriculum_router.router)
     app.include_router(reports_router.router)
-    app.include_router(debug_router.router)
+    if settings.ENABLE_DEBUG_ROUTES:
+        app.include_router(debug_router.router)
     
     # TODO: Include additional routers when implemented:
     # app.include_router(staff_router.router)

@@ -286,47 +286,49 @@ export default function LoginPage() {
                     marginTop: '20px'
                 }}>@hindustanuniv.ac.in accounts only</p>
 
-                {/* Demo Login Button */}
-                <div style={{ marginTop: '24px' }}>
-                    <button
-                        onClick={handleDemoLogin}
-                        disabled={!!loading || !isBackendReady}
-                        style={{
-                            width: '100%',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            gap: '10px',
-                            padding: '11px 20px',
-                            background: 'white',
-                            border: '1px solid #e5e7eb',
-                            borderRadius: '10px',
-                            fontSize: '14px',
-                            fontWeight: '500',
-                            color: '#6b7280',
-                            cursor: (loading || !isBackendReady) ? 'not-allowed' : 'pointer',
-                            boxShadow: '0 1px 2px rgba(0,0,0,0.04)',
-                            opacity: !isBackendReady ? 0.6 : 1,
-                        }}
-                    >
-                        <Rocket size={16} />
-                        {!isBackendReady ? 'Connecting...' : (loading === 'demo' ? 'Loading demo...' : 'Try Demo — No login required')}
-                    </button>
+                {/* Demo Login Button: only on an isolated demo build (VITE_DEMO_LOGIN_ENABLED=true) */}
+                {import.meta.env.VITE_DEMO_LOGIN_ENABLED === 'true' && (
+                    <div style={{ marginTop: '24px' }}>
+                        <button
+                            onClick={handleDemoLogin}
+                            disabled={!!loading || !isBackendReady}
+                            style={{
+                                width: '100%',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                gap: '10px',
+                                padding: '11px 20px',
+                                background: 'white',
+                                border: '1px solid #e5e7eb',
+                                borderRadius: '10px',
+                                fontSize: '14px',
+                                fontWeight: '500',
+                                color: '#6b7280',
+                                cursor: (loading || !isBackendReady) ? 'not-allowed' : 'pointer',
+                                boxShadow: '0 1px 2px rgba(0,0,0,0.04)',
+                                opacity: !isBackendReady ? 0.6 : 1,
+                            }}
+                        >
+                            <Rocket size={16} />
+                            {!isBackendReady ? 'Connecting...' : (loading === 'demo' ? 'Loading demo...' : 'Try Demo — No login required')}
+                        </button>
 
-                    <p style={{
-                        fontSize: '11px',
-                        color: '#9ca3af',
-                        marginTop: '8px',
-                        fontStyle: 'italic'
-                    }}>
-                        Full HOD access • <a 
-                            href="https://github.com/Nithish-kumar-git/fwms-workload-system" 
-                            target="_blank" 
-                            rel="noopener noreferrer"
-                            style={{ color: '#6b7280', textDecoration: 'underline' }}
-                        >Read the code on GitHub</a>
-                    </p>
-                </div>
+                        <p style={{
+                            fontSize: '11px',
+                            color: '#9ca3af',
+                            marginTop: '8px',
+                            fontStyle: 'italic'
+                        }}>
+                            Full HOD access • <a 
+                                href="https://github.com/Nithish-kumar-git/fwms-workload-system" 
+                                target="_blank" 
+                                rel="noopener noreferrer"
+                                style={{ color: '#6b7280', textDecoration: 'underline' }}
+                            >Read the code on GitHub</a>
+                        </p>
+                    </div>
+                )}
 
                 {/* Dev mode section */}
                 {import.meta.env.VITE_DEV_MODE === 'true' && (
