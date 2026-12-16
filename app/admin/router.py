@@ -16,7 +16,7 @@ Endpoints:
 from fastapi import APIRouter, Depends, HTTPException
 import logging
 
-from app.auth.dependencies import get_current_coordinator_id
+from app.auth.dependencies import get_current_coordinator_id, get_current_hod_id
 from app.admin.schemas import (
     AllocationReviewResponse, AllocationDetail,
     OverrideRequest, OverrideResponse,
@@ -44,11 +44,11 @@ async def get_staff_list(
     return list_staff()
 
 
-@router.get("/staff/list-debug")
+@router.get("/staff/list-debug", dependencies=[Depends(get_current_hod_id)])
 async def get_staff_list_debug():
     """
-    PUBLIC DEBUG endpoint - Get list of all staff with is_active status.
-    No authentication required for debugging.
+    HOD-only debug endpoint - Get list of all staff with is_active status.
+    Requires HOD authentication.
     """
     from app.db.session import get_transaction
     from sqlalchemy import text
@@ -75,11 +75,11 @@ async def get_staff_list_debug():
         ]
 
 
-@router.get("/staff/debug-role-ct")
+@router.get("/staff/debug-role-ct", dependencies=[Depends(get_current_hod_id)])
 async def debug_role_ct():
     """
-    PUBLIC DEBUG endpoint - Test role and CT field mapping.
-    No authentication required for debugging.
+    HOD-only debug endpoint - Test role and CT field mapping.
+    Requires HOD authentication.
     """
     from app.admin.staff_service import list_staff
     

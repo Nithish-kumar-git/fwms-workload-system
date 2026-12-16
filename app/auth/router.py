@@ -233,11 +233,15 @@ async def demo_login():
     
     - No authentication required
     - No request body required
-    - Always available (no DEV_AUTH_BYPASS check)
+    - Disabled unless DEMO_LOGIN_ENABLED=true (isolated demo backends only)
     - Creates/reuses demo user: demo@fwms-demo.com with HOD role
     
     Returns JWT token for immediate frontend access.
     """
+    # Gate: the demo account has HOD rights, so never expose it by default.
+    if not settings.DEMO_LOGIN_ENABLED:
+        raise HTTPException(status_code=404, detail="Not found")
+
     DEMO_EMAIL = "demo@fwms-demo.com"
     DEMO_NAME = "Demo User"
     DEMO_ROLE = "hod"

@@ -38,7 +38,7 @@ router = APIRouter(prefix="/api/reports", tags=["reports"])
 
 # ─── DEBUG Endpoints (public, no auth) ──────────────────────────────────────
 
-@router.get("/export/staff-debug")
+@router.get("/export/staff-debug", dependencies=[Depends(get_current_hod_id)])
 async def get_staff_debug():
     """
     PUBLIC DEBUG endpoint - Get list of all staff with is_active status.
@@ -69,7 +69,7 @@ async def get_staff_debug():
         ]
 
 
-@router.get("/debug-offerings")
+@router.get("/debug-offerings", dependencies=[Depends(get_current_hod_id)])
 async def debug_offerings():
     """
     PUBLIC DEBUG endpoint - Show subject offerings grouped by program and semester.
@@ -115,7 +115,7 @@ async def debug_offerings():
 
 # ─── Admin Seeding Endpoints (public, no auth - for one-time setup) ──────────
 
-@router.get("/admin/db-state")
+@router.get("/admin/db-state", dependencies=[Depends(get_current_hod_id)])
 async def db_state():
     """PUBLIC DEBUG - Show current database state for MCA seeding."""
     from app.db.session import get_transaction
@@ -154,7 +154,7 @@ async def db_state():
     return result
 
 
-@router.post("/admin/fix-duplicate-programs")
+@router.post("/admin/fix-duplicate-programs", dependencies=[Depends(get_current_hod_id)])
 async def fix_duplicate_programs():
     """PUBLIC - Fix duplicate program names (case-insensitive consolidation)."""
     from app.db.session import get_transaction
@@ -208,7 +208,7 @@ async def fix_duplicate_programs():
     return results
 
 
-@router.post("/admin/seed-mca-odd")
+@router.post("/admin/seed-mca-odd", dependencies=[Depends(get_current_hod_id)])
 async def seed_mca_odd_semesters():
     """PUBLIC - One-time endpoint to seed MCA Sem I and III subject offerings."""
     from app.db.session import get_transaction
@@ -361,7 +361,7 @@ async def seed_mca_odd_semesters():
     return results
 
 
-@router.get("/admin/shift-state")
+@router.get("/admin/shift-state", dependencies=[Depends(get_current_hod_id)])
 async def shift_state():
     """PUBLIC DEBUG - Show shift distribution in database."""
     from app.db.session import get_transaction
@@ -401,7 +401,7 @@ async def shift_state():
     return result
 
 
-@router.post("/admin/fix-shift2-offerings")
+@router.post("/admin/fix-shift2-offerings", dependencies=[Depends(get_current_hod_id)])
 async def fix_shift2_offerings():
     """PUBLIC - Update shift=1 to shift=2 for all subject offerings."""
     from app.db.session import get_transaction
@@ -462,7 +462,7 @@ async def fix_shift2_offerings():
     return results
 
 
-@router.get("/admin/program-shifts")
+@router.get("/admin/program-shifts", dependencies=[Depends(get_current_hod_id)])
 async def program_shifts():
     """PUBLIC DEBUG - Show all sections and their shift values."""
     from app.db.session import get_transaction
@@ -475,7 +475,7 @@ async def program_shifts():
         return {"sections": [dict(r._mapping) for r in sections]}
 
 
-@router.post("/admin/fix-shift-from-program")
+@router.post("/admin/fix-shift-from-program", dependencies=[Depends(get_current_hod_id)])
 async def fix_shift_from_program():
     """PUBLIC - Set subject_offering.shift to match section.shift for every offering."""
     from app.db.session import get_transaction
@@ -525,7 +525,7 @@ async def fix_shift_from_program():
     return results
 
 
-@router.post("/admin/create-shift2-offerings")
+@router.post("/admin/create-shift2-offerings", dependencies=[Depends(get_current_hod_id)])
 async def create_shift2_offerings():
     """PUBLIC - Create shift=2 duplicate offerings for every existing shift=1 offering."""
     from app.db.session import get_transaction
@@ -655,7 +655,7 @@ async def create_shift2_offerings():
     return results
 
 
-@router.get("/admin/shift2-check")
+@router.get("/admin/shift2-check", dependencies=[Depends(get_current_hod_id)])
 async def shift2_check():
     """PUBLIC DEBUG - Check shift 2 offerings in open semesters."""
     from app.db.session import get_transaction
@@ -813,7 +813,7 @@ async def approve_workload(
 
 # ─── Debug Endpoints (Temporary) ──────────────────────────────────────────────
 
-@router.get("/export/debug-test")
+@router.get("/export/debug-test", dependencies=[Depends(get_current_hod_id)])
 async def debug_export_test():
     """Temporary debug endpoint - returns JSON with traceback instead of file"""
     import traceback as tb_module
@@ -840,7 +840,7 @@ async def debug_export_test():
         }
 
 
-@router.get("/export/debug-pdf")
+@router.get("/export/debug-pdf", dependencies=[Depends(get_current_hod_id)])
 async def debug_pdf_test():
     """Temporary debug endpoint - tests PDF generation, returns JSON"""
     import traceback as tb_module
@@ -868,7 +868,7 @@ async def debug_pdf_test():
         }
 
 
-@router.get("/export/debug-excel")
+@router.get("/export/debug-excel", dependencies=[Depends(get_current_hod_id)])
 async def debug_excel_test():
     """Temporary debug endpoint - tests master workload Excel generation"""
     import traceback as tb_module
@@ -1067,7 +1067,7 @@ async def export_pdf(
     )
 
 
-@router.get("/admin/shift-deep-check")
+@router.get("/admin/shift-deep-check", dependencies=[Depends(get_current_hod_id)])
 async def shift_deep_check():
     """PUBLIC DEBUG - Deep diagnostic of shift distribution across all tables."""
     from app.db.session import get_transaction
@@ -1127,7 +1127,7 @@ async def shift_deep_check():
     return result
 
 
-@router.get("/admin/test-catalog-for-staff/{emp_code}")
+@router.get("/admin/test-catalog-for-staff/{emp_code}", dependencies=[Depends(get_current_hod_id)])
 async def test_catalog_for_staff(emp_code: str):
     """PUBLIC DEBUG - Test what catalog data a specific staff member would see."""
     from app.db.session import get_transaction
@@ -1206,7 +1206,7 @@ async def test_catalog_for_staff(emp_code: str):
     return result
 
 
-@router.get("/admin/window-status")
+@router.get("/admin/window-status", dependencies=[Depends(get_current_hod_id)])
 async def window_status():
     """PUBLIC DEBUG - Show preference window status."""
     from app.db.session import get_transaction
@@ -1235,7 +1235,7 @@ async def window_status():
         }
 
 
-@router.get("/admin/test-catalog-for-staff/{emp_code}")
+@router.get("/admin/test-catalog-for-staff/{emp_code}", dependencies=[Depends(get_current_hod_id)])
 async def test_catalog_for_staff(emp_code: str):
     """PUBLIC DEBUG - Test what catalog data a specific staff member would see."""
     from app.db.session import get_transaction
@@ -1315,7 +1315,7 @@ async def test_catalog_for_staff(emp_code: str):
     return result
 
 
-@router.get("/admin/window-status")
+@router.get("/admin/window-status", dependencies=[Depends(get_current_hod_id)])
 async def window_status():
     """PUBLIC DEBUG - Check preference window status."""
     from app.db.session import get_transaction
@@ -1341,7 +1341,7 @@ async def window_status():
         }
 
 
-@router.post("/admin/create-shift2-offerings")
+@router.post("/admin/create-shift2-offerings", dependencies=[Depends(get_current_hod_id)])
 async def create_shift2_offerings():
     """PUBLIC - Create shift=2 duplicate offerings for all shift=1 offerings."""
     from app.db.session import get_transaction
@@ -1502,7 +1502,7 @@ async def create_shift2_offerings():
     return results
 
 
-@router.get("/admin/section-check/{emp_code}")
+@router.get("/admin/section-check/{emp_code}", dependencies=[Depends(get_current_hod_id)])
 def section_check(emp_code: str):
     """PUBLIC DEBUG - Diagnose section B offerings for a specific staff member."""
     from app.db.session import get_transaction
@@ -1566,7 +1566,7 @@ def section_check(emp_code: str):
     return result
 
 
-@router.post("/admin/create-secb-offerings")
+@router.post("/admin/create-secb-offerings", dependencies=[Depends(get_current_hod_id)])
 def create_secb_offerings():
     """PUBLIC - Create Section B offerings for MCA General Sem II by copying from Section A."""
     from app.db.session import get_transaction
