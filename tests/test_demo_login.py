@@ -16,6 +16,11 @@ pytestmark = pytest.mark.skipif(
     reason="Skipping: DATABASE_URL not set in this environment"
 )
 
+from app.core.config import settings
+
+# These tests exercise the demo flow itself, so enable it explicitly.
+settings.DEMO_LOGIN_ENABLED = True
+
 client = TestClient(app)
 
 

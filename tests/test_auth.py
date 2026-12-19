@@ -9,6 +9,7 @@ import os
 import pytest
 from fastapi.testclient import TestClient
 from app.main import app
+from app.core.config import settings
 
 # Skip all tests in this file if DATABASE_URL is not set
 pytestmark = pytest.mark.skipif(
@@ -47,7 +48,13 @@ def test_auth_me_with_empty_token_returns_401():
     assert response.status_code == 401
 
 
-def test_auth_me_with_demo_token_returns_200():
+@pytest.fixture
+def demo_login_enabled(monkeypatch):
+    """Demo login is off by default; these tests use it to obtain a token."""
+    monkeypatch.setattr(settings, "DEMO_LOGIN_ENABLED", True)
+
+
+def test_auth_me_with_demo_token_returns_200(demo_login_enabled):
     """Test that GET /api/auth/me with valid demo token returns 200 OK."""
     # First, get a valid token from demo-login
     login_response = client.post("/api/auth/demo-login")
@@ -61,7 +68,7 @@ def test_auth_me_with_demo_token_returns_200():
     assert response.status_code == 200
 
 
-def test_auth_me_with_demo_token_returns_user_data():
+def test_auth_me_with_demo_token_returns_user_data(demo_login_enabled):
     """Test that /api/auth/me with valid token returns correct user data."""
     # Get valid token
     login_response = client.post("/api/auth/demo-login")
@@ -80,7 +87,7 @@ def test_auth_me_with_demo_token_returns_user_data():
     assert data["role"] == "hod"
 
 
-def test_auth_me_response_contains_staff_id():
+def test_auth_me_response_contains_staff_id(demo_login_enabled):
     """Test that /api/auth/me response contains staff_id."""
     # Get valid token
     login_response = client.post("/api/auth/demo-login")
