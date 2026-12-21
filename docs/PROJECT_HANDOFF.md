@@ -45,7 +45,7 @@ Branch → deployment rules that matter:
 
 | When (UTC) | Event | Evidence |
 |---|---|---|
-| 16 Dec | Audit found: ungated demo-login issuing an HOD JWT, ~10 unauthenticated `/api/reports/admin/*` mutations, traceback leak, Railway DB URL in `run_migrations.bat`, 28 real staff emails in migrations. Fixes prepared on `audit-fixes/2026-12-16`. | [PR #2](https://github.com/Nithish-kumar-git/fwms-workload-system/pull/2) |
+| 16 Dec | Audit found: ungated demo-login issuing an HOD JWT, ~10 unauthenticated `/api/reports/admin/*` mutations, traceback leak, a committed database URL in a helper script, 28 real staff emails in migrations. Fixes prepared on `audit-fixes/2026-12-16`. | [PR #2](https://github.com/Nithish-kumar-git/fwms-workload-system/pull/2) |
 | 16–19 Dec | Railway found as a second deployer; repo removed from the Railway GitHub App (19 Dec). Railway Postgres stopped. | [H] |
 | 19 Dec 22:21Z | Neon branches `backup-2026-12-19` and `rehearsal-2026-12-19` created; role-script rehearsal passed on the rehearsal branch. | [H] |
 | 19 Dec 22:42Z | **PR #2 merged → `b6c88e2`.** CI green. Render deploy `dep-dcjggsm0tbcc738ki0j0` live 22:44:33Z; all 40 migrations reported "Already applied". | [V] |
@@ -71,10 +71,10 @@ Branch → deployment rules that matter:
 
 | # | Item | Risk | Who decides |
 |---|---|---|---|
-| 1 | **Railway credential.** The Railway Postgres URL was committed in `run_migrations.bat` (removed from `main` by PR #2) and is still readable in public git history. The Railway project still exists (stopped, backed up). Its password has **not** been rotated. | Medium: anyone can read the old credential; the DB is stopped but not deleted. | Owner: rotate or delete the Railway database; history rewrite only on a fresh mirror clone after approval. |
-| 2 | **Unexplained Neon branch activity** at 20 Dec 16:12:58Z. | Medium until explained (possible other actor with Neon access). | Owner: check Neon audit log / account access, API keys and integrations. |
-| 3 | Neon branches `backup-2026-12-19` and `rehearsal-2026-12-19` were created before the rotation and still accept the **old** `neondb_owner` password. | Medium: old password still opens a full copy of production data. | Owner: reset the role password on those branches or delete them once the offline dump is confirmed sufficient. |
-| 4 | Google OAuth client secret and old `SECRET_KEY` appear in public git history [H]. | Medium if not already rotated. | Owner: confirm both were rotated. |
+| 1 | **Credential hygiene follow-ups** for the retired Railway database, pre-rotation Neon backup/rehearsal branches and older application secrets. Details are kept in the owner's private status record, not in this public repository. | Medium until closed. | Owner. |
+| 2 | **Unexplained Neon branch activity** at 20 Dec 16:12:58Z. | Medium until explained. | Owner: review Neon account access, API keys and integrations. |
+| 3 | Neon branches `backup-2026-12-19` and `rehearsal-2026-12-19` (pre-rotation copies) still exist. | See item 1. | Owner: keep or remove once the offline dump is confirmed sufficient. |
+| 4 | Old configuration files exist in git history before PR #2. | See item 1. | Optional history rewrite on a fresh mirror clone, after approval. |
 | 5 | Staff emails remain in git history before `f8c2fde`. | Low (privacy). | Optional history rewrite. |
 | 6 | `feature/recruiter-demo` is 19 commits ahead / 12 behind `main` and holds `docs/SECURITY_CONTAINMENT.md` and `docs/FWMS_RECRUITER_DEMO_HANDOFF.md`. | Drift. | Owner: keep as long-lived demo branch or merge selectively. |
 | 7 | Recruiter-demo Vercel production is a CLI upload with no commit metadata. | Source of live demo frontend is unknown. | Redeploy from the branch when convenient. |
@@ -115,4 +115,4 @@ Database rules: never run `run_migrations.bat`, seed or repair scripts against p
 - Commits: [`b6c88e2`](https://github.com/Nithish-kumar-git/fwms-workload-system/commit/b6c88e20c2ff85fc9a3232f27acecae29b3ec9c1) (production), [`dcd403e`](https://github.com/Nithish-kumar-git/fwms-workload-system/commit/dcd403e5607a31b31ba6f8255d3d7eb12319395c) (demo backend).
 - Demo docs: [docs/RECRUITER_DEMO.md](RECRUITER_DEMO.md), [demo handoff on its branch](https://github.com/Nithish-kumar-git/fwms-workload-system/blob/feature/recruiter-demo/docs/FWMS_RECRUITER_DEMO_HANDOFF.md).
 - Setup: [docs/DOCKER.md](DOCKER.md), [docs/OAUTH_SETUP.md](OAUTH_SETUP.md).
-- Ecosystem overview: [MASTER_PROJECT_STATUS](https://github.com/Nithish-kumar-git/Nithish-kumar-git/blob/main/docs/MASTER_PROJECT_STATUS.md).
+- Ecosystem overview: the owner's private `MASTER_PROJECT_STATUS.md` (not published).
