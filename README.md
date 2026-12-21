@@ -5,7 +5,7 @@
 
 [![Recruiter Demo](https://img.shields.io/badge/Recruiter%20Demo-Visit%20App-blue?style=for-the-badge)](https://fwms-recruiter-demo.vercel.app/)
 [![FastAPI](https://img.shields.io/badge/Backend-FastAPI-009688?style=for-the-badge)](https://fastapi.tiangolo.com)
-[![React](https://img.shields.io/badge/Frontend-React%2018-61DAFB?style=for-the-badge)](https://react.dev)
+[![React](https://img.shields.io/badge/Frontend-React%2019-61DAFB?style=for-the-badge)](https://react.dev)
 [![PostgreSQL](https://img.shields.io/badge/Database-PostgreSQL-4169E1?style=for-the-badge)](https://neon.tech)
 
 ## 🔗 Public deployments
@@ -70,18 +70,24 @@ The dedicated backend does not publish interactive API documentation.
 
 ---
 
+## 📌 Current status (21 Dec 2026)
+
+Production runs commit [`b6c88e2`](https://github.com/Nithish-kumar-git/fwms-workload-system/commit/b6c88e20c2ff85fc9a3232f27acecae29b3ec9c1) (security containment, [PR #2](https://github.com/Nithish-kumar-git/fwms-workload-system/pull/2)) on Vercel + Render, with the Neon database credential rotated on 20 Dec 2026. Demo login is disabled on the institutional deployment. See **[docs/PROJECT_HANDOFF.md](docs/PROJECT_HANDOFF.md)** for deployments, the December security timeline, open items and release steps.
+
+---
+
 ## 🛠 Tech Stack
 
 | Layer | Technology |
 |---|---|
-| Frontend | React 18 + TypeScript + Vite |
+| Frontend | React 19 + TypeScript + Vite 7 |
 | Backend | FastAPI (Python 3.11) + Uvicorn |
 | Database | PostgreSQL on Neon (serverless) |
 | Auth | Google OAuth 2.0 + JWT (HS256) |
 | Containerization | Docker + Docker Compose |
 | Frontend Hosting | Vercel (auto-deploy from main) |
 | Backend Hosting | Render (Docker, free tier) |
-| Schema Management | 39 raw SQL migrations — no ORM |
+| Schema Management | Raw SQL migrations 001–039 (+ `schema.sql`), each applied once via the `schema_migrations` ledger — no ORM |
 
 ---
 
@@ -118,7 +124,7 @@ fwms-workload-system/
  │   ├── api/               # Axios API client
  │   ├── components/        # Reusable UI components
  │   └── pages/             # Page components
- ├── migrations/            # 39 SQL schema files (001–039)
+ ├── migrations/            # SQL schema files 001–039 + schema.sql
  ├── docs/                  # Setup guides
  ├── Dockerfile
  ├── docker-compose.yml
@@ -146,7 +152,8 @@ pytest tests/ --cov=app --cov-report=html
 
 **Test Coverage:**
 - Health endpoint (service status)
-- Demo login (no-auth user creation)
+- Demo login gate (disabled unless `DEMO_LOGIN_ENABLED=true`; refused in production)
+- Security gates (`tests/test_security_gates.py`, run in CI without a database)
 - Authentication & authorization (JWT validation)
 - Integration tests (window lifecycle, FCFS)
 
