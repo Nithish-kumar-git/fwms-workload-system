@@ -1,6 +1,31 @@
 #!/bin/sh
 set -e
 
+# Fail fast instead of hanging forever if a database connection stalls.
+# libpq (psql) has no connect timeout by default; one stalled connection
+# attempt during the migration ledger checks kept the web server from ever
+# starting (Render: "Port scan timeout reached, no open ports detected").
+# A failed check exits non-zero, so Render restarts the container and the
+# start-up is retried from the beginning; nothing is skipped or bypassed.
+export PGCONNECT_TIMEOUT="${PGCONNECT_TIMEOUT:-15}"
+
+# Retry a read-only psql query a few times before giving up.
+psql_read() {
+    attempt=1
+    while :; do
+        if out=$(psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -tA -c "$1"); then
+            printf '%s\n' "$out"
+            return 0
+        fi
+        if [ "$attempt" -ge 3 ]; then
+            return 1
+        fi
+        echo "Database query failed (attempt $attempt of 3); retrying in 5s..." >&2
+        attempt=$((attempt + 1))
+        sleep 5
+    done
+}
+
 echo "Testing DB connection..."
 psql $DATABASE_URL -c "SELECT 1;" || { echo "DB CONNECTION FAILED"; exit 1; }
 
@@ -63,9 +88,9 @@ psql $DATABASE_URL -q -c "CREATE TABLE IF NOT EXISTS schema_migrations (
 
 # Any failed ledger query aborts the start-up rather than being read as
 # "not applied", which would re-run destructive migrations.
-ledger_rows=$(psql $DATABASE_URL -v ON_ERROR_STOP=1 -tA -c "SELECT count(*) FROM schema_migrations;") \
+ledger_rows=$(psql_read "SELECT count(*) FROM schema_migrations;") \
     || { echo "LEDGER CHECK FAILED"; exit 1; }
-has_staff=$(psql $DATABASE_URL -v ON_ERROR_STOP=1 -tA -c "SELECT to_regclass('public.staff') IS NOT NULL;") \
+has_staff=$(psql_read "SELECT to_regclass('public.staff') IS NOT NULL;") \
     || { echo "LEDGER CHECK FAILED"; exit 1; }
 
 if [ "$ledger_rows" = "0" ] && [ "$has_staff" = "t" ]; then
@@ -82,10 +107,12 @@ if [ "$ledger_rows" = "0" ] && [ "$has_staff" = "t" ]; then
         || { echo "BASELINE FAILED"; exit 1; }
 fi
 
+# Read the ledger once (one connection) instead of once per migration file.
+applied_list=$(psql_read "SELECT filename FROM schema_migrations;") \
+    || { echo "LEDGER CHECK FAILED"; exit 1; }
+
 run_migration() {
-    applied=$(psql $DATABASE_URL -v ON_ERROR_STOP=1 -tA -c "SELECT 1 FROM schema_migrations WHERE filename = '$1';") \
-        || { echo "LEDGER CHECK FAILED for $1"; exit 1; }
-    if [ "$applied" = "1" ]; then
+    if printf '%s\n' "$applied_list" | grep -qxF "$1"; then
         echo "Already applied: $1"
         return 0
     fi
