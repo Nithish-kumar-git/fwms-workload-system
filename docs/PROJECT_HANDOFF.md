@@ -1,6 +1,6 @@
 # FWMS — project handoff
 
-**Last updated: 21 December 2026.** This is the single starting point for anyone resuming work on FWMS. It replaces `PROGRESS.md` (a historical task log, now marked as such) as the description of the current state.
+**Last updated: 22 December 2026.** This is the single starting point for anyone resuming work on FWMS. It replaces `PROGRESS.md` (a historical task log, now marked as such) as the description of the current state.
 
 Evidence labels: **[V]** verified from GitHub, the hosting APIs or a local run on the date shown; **[H]** recorded by the owner or an earlier session and not re-checked; **[?]** unknown.
 
@@ -27,8 +27,8 @@ Backend modules (`app/`): `auth`, `admin`, `allocation`, `audit`, `coordinator`,
 
 | Track | Surface | Service | Deployed commit | Auto-deploys from |
 |---|---|---|---|---|
-| **Institutional** | Frontend | Vercel `fwms-workload-system` → <https://fwms-workload-system.vercel.app> | [`b6c88e2`](https://github.com/Nithish-kumar-git/fwms-workload-system/commit/b6c88e20c2ff85fc9a3232f27acecae29b3ec9c1) [V 20 Dec] | `main` |
-| | Backend | Render web service `fwms-workload-system` (Docker, free plan, Oregon) → `fwms-workload-system.onrender.com` | `b6c88e2`, deploy `dep-dck1tpl9el5s73b85al0`, live 20 Dec 18:32:18Z [V] | `main` (auto-deploy on commit) [V 21 Dec] |
+| **Institutional** | Frontend | Vercel `fwms-workload-system` → <https://fwms-workload-system.vercel.app> | [`5a030dc`](https://github.com/Nithish-kumar-git/fwms-workload-system/commit/5a030dc0ddb929278eb2fc4d891f5cd192c7f738), deployment `dpl_9NF85CLjGjQSirw4U959hrMtnCdU` (rebuilt 22 Dec with `VITE_API_URL`) [V 22 Dec] | `main` |
+| | Backend | Render web service `fwms-workload-system` (Docker, free plan, Oregon) → `fwms-workload-system.onrender.com` | `5a030dc`, deploy `dep-dckrhrk9v7es739jcg5g`, live 21 Dec 23:41:20Z [V] | `main` (auto-deploy on commit) [V 21 Dec] |
 | | Database | Neon project `fwms-production` (PG 18) | — | — |
 | **Recruiter demo** (synthetic data) | Frontend | Vercel `fwms-recruiter-demo` → <https://fwms-recruiter-demo.vercel.app> | CLI upload, no git metadata [?] | — |
 | | Backend | Render `fwms-workload-system-1` (`demo/Dockerfile`) | `dcd403e` [V] | `feature/recruiter-demo` |
@@ -66,6 +66,29 @@ Branch → deployment rules that matter:
 - Migrations run once each via the ledger; the baseline is recorded atomically ([`9922230`](https://github.com/Nithish-kumar-git/fwms-workload-system/commit/9922230), [`6cccc1c`](https://github.com/Nithish-kumar-git/fwms-workload-system/commit/6cccc1c)).
 - Real staff emails removed from migrations 020, 033, 034 ([`f8c2fde`](https://github.com/Nithish-kumar-git/fwms-workload-system/commit/f8c2fde)).
 - Dependencies: `pip-audit` and `npm audit` clean on `main` (20–21 Dec) [V].
+
+### 21–22 December 2026 updates
+
+| When (UTC) | Event | Evidence |
+|---|---|---|
+| 21 Dec 16:54–17:12Z | A Render deploy triggered by an environment update failed with "no open ports". `startup.sh` hung on a database connection during the migration ledger checks, because `psql` has no connect timeout, so Uvicorn never started. The previous deploy stayed live. | Render deploy `dep-dckljfon74is73dei1bg` |
+| 21 Dec 23:40Z | **[PR #3](https://github.com/Nithish-kumar-git/fwms-workload-system/pull/3) merged → `5a030dc`.** `startup.sh` now sets `PGCONNECT_TIMEOUT` (15 s), retries the read-only ledger queries up to 3 times, and reads the ledger once instead of once per file. Migrations and safety checks are unchanged. CI green. | [V] |
+| 21 Dec 23:41Z | Render deploy `dep-dckrhrk9v7es739jcg5g` live. Uvicorn on `0.0.0.0:$PORT`; `/api/health` and `/api/health/deep` ok. | [V] |
+| 21 Dec | The Google OAuth client secret was rotated by the owner. The callback was verified against Google's token endpoint with a probe code, and **previously exposed secrets are rejected** (`invalid_client`). The related GitHub secret-scanning alerts are closed. | [V] |
+| 22 Dec 00:40Z | Login page "Failed to connect to server": Vercel Production had no `VITE_API_URL`; it was scoped to one preview branch only. It was added for Production and the frontend was rebuilt. The Google button now reaches Google sign-in. | [V] |
+| 22 Dec 01:15Z | Owner's real sign-in attempt was rejected by the domain rule, as designed. | [V] |
+
+**Access rules enforced in production** (`DEV_AUTH_BYPASS=false`). A user must pass all three:
+
+1. The Google ID token's hosted domain (`hd`) is `hindustanuniv.ac.in`.
+2. The email is verified by Google and ends in `@hindustanuniv.ac.in`.
+3. The email matches an **active row in the `staff` table**. Otherwise the response is 403 "Unauthorized faculty. Email not registered."
+
+**Known limitations**
+
+- **End-to-end staff login is not yet verified.** It needs an authorised institutional staff account.
+- Production uses the **in-memory session backend**: `SESSION_BACKEND` is unset, and the production guard in `app/core/config.py` is commented out. Sessions are lost on every restart or free-plan spin-down. The fix is a Redis instance plus `SESSION_BACKEND=redis` and `REDIS_URL`; that is the owner's decision.
+- The free Render instance sleeps. The first request can take up to about a minute, and the login page shows "Connecting..." meanwhile.
 
 ## 4. Open items and known risks
 
