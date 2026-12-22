@@ -793,14 +793,18 @@ async def pipeline_status(
 @router.post("/approve-workload")
 async def approve_workload(
     hod_id: int = Depends(get_current_hod_id),
+    semester_id: int | None = None,
 ):
     """
     HOD approves and freezes the workload.
     Creates an immutable snapshot and locks the academic cycle.
+
+    semester_id is the semester the HOD was looking at. The request is refused
+    if another semester is next in line by now.
     """
     from app.reports.snapshot_service import create_snapshot
     try:
-        result = create_snapshot(approved_by=hod_id)
+        result = create_snapshot(approved_by=hod_id, expected_semester_id=semester_id)
     except RuntimeError as e:
         raise HTTPException(status_code=400, detail=str(e))
 

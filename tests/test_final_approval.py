@@ -153,6 +153,16 @@ def test_approving_twice_does_not_freeze_the_next_semester(client, hod):
     assert _sql("SELECT status FROM cycle WHERE semester_id IN (4, 6)") == [("OPEN",), ("OPEN",)]
 
 
+def test_outdated_page_cannot_approve_another_semester(client, hod):
+    _allocate(2)
+    _allocate(4)
+    assert client.post(APPROVE, params={"semester_id": 2}, headers=hod).json()["semester_id"] == 2
+    stale = client.post(APPROVE, params={"semester_id": 2}, headers=hod)
+    assert stale.status_code == 400
+    assert _sql("SELECT semester_id FROM workload_snapshot") == [(2,)]
+    assert client.post(APPROVE, params={"semester_id": 4}, headers=hod).json()["semester_id"] == 4
+
+
 def test_cannot_approve_without_allocation(client, hod):
     assert client.post(APPROVE, headers=hod).status_code == 400
     _sql("UPDATE cycle SET status = 'ALLOCATED' WHERE semester_id = 2")

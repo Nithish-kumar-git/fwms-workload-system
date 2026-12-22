@@ -38,10 +38,11 @@ export default function FinalApprovalPage() {
     useEffect(() => { loadStatus(); }, [loadStatus]);
 
     const handleApprove = async () => {
-        if (!confirm('This action will FREEZE the workload. No more changes will be allowed.\n\nContinue?')) return;
+        if (!status?.semester_id) return;
+        if (!confirm(`This action will FREEZE the workload of Semester ${status.semester_id}. No more changes will be allowed.\n\nContinue?`)) return;
         setApproving(true);
         try {
-            const res = await approveWorkload();
+            const res = await approveWorkload(status.semester_id);
             if (res.data?.already_existed) {
                 addToast('Workload was already approved and frozen.', 'info');
             } else {

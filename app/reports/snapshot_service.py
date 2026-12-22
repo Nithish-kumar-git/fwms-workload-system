@@ -355,7 +355,7 @@ def _build_snapshot_data(session, ay: str, sem_id: int) -> list[dict]:
     return blocks
 
 
-def create_snapshot(approved_by: int) -> dict:
+def create_snapshot(approved_by: int, expected_semester_id: int | None = None) -> dict:
     """
     Create an immutable workload snapshot for the active cycle.
 
@@ -379,6 +379,14 @@ def create_snapshot(approved_by: int) -> dict:
             raise RuntimeError("No active cycle found.")
 
         cycle_id, ay, semester_id, status = cycle
+
+        # Approval cannot be undone, so never approve a semester other than the
+        # one shown to the HOD (a second tab may already have approved that one).
+        if expected_semester_id is not None and expected_semester_id != semester_id:
+            raise RuntimeError(
+                f"Semester {expected_semester_id} is no longer the one waiting for approval. "
+                "Refresh the page and check the semester before approving."
+            )
 
         # Check if snapshot already exists — idempotent: return existing
         existing = session.execute(
