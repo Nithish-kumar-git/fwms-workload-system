@@ -3,6 +3,12 @@
   "outputDirectory": "frontend/dist",
   "installCommand": "echo skip",
   "framework": null,
+  "git": {
+    "deploymentEnabled": {
+      "fix/final-approval-semester-id": false,
+      "fix/allocation-semester-isolation": false
+    }
+  },
   "rewrites": [
     {
       "source": "/api/:path*",

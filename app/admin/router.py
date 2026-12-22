@@ -186,7 +186,7 @@ async def unfreeze_allocation(
 async def get_workload_summary(
     coordinator_id: int = Depends(get_current_coordinator_id),
     academic_year: str | None = None,
-    semester_type: str | None = None,
+    semester_id: int | None = None,
 ):
     """
     Get workload summary for all faculty.
@@ -194,11 +194,11 @@ async def get_workload_summary(
     
     Query parameters:
     - academic_year: Optional, defaults to active cycle
-    - semester_type: Optional, defaults to active cycle
+    - semester_id: Optional (1-6), defaults to active cycle
     """
     result = admin_service.get_workload_summary(
         academic_year=academic_year,
-        semester_type=semester_type
+        semester_id=semester_id
     )
     result["records"] = [WorkloadSummaryRecord(**r) for r in result["records"]]
     return WorkloadSummaryResponse(**result)

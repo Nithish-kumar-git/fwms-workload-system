@@ -589,6 +589,9 @@ def get_workload_summary(
         academic_year = active_cycle["academic_year"]
         semester_id = active_cycle["semester_id"]
     
+    # workload_summary is stored per ODD/EVEN group, not per semester
+    semester_type = "ODD" if semester_id in (1, 3, 5) else "EVEN"
+    
     with get_transaction() as session:
         rows = session.execute(
             text("""
@@ -600,11 +603,11 @@ def get_workload_summary(
                 FROM staff s
                 LEFT JOIN workload_summary ws ON ws.staff_id = s.id
                     AND ws.academic_year = :year
-                    AND ws.semester_id = :sem_id
+                    AND ws.semester_type = :sem_type
                 WHERE s.emp_code IS NOT NULL AND s.is_active = true
                 ORDER BY s.designation, s.name
             """),
-            {"year": academic_year, "sem_id": semester_id}
+            {"year": academic_year, "sem_type": semester_type}
         ).fetchall()
     
     records = []

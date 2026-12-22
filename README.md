@@ -84,7 +84,7 @@ Production runs on Vercel + Render and deploys from `main`. Demo login is not av
 | Containerization | Docker + Docker Compose |
 | Frontend Hosting | Vercel (auto-deploy from main) |
 | Backend Hosting | Render (Docker, free tier) |
-| Schema Management | Raw SQL migrations 001–039 (+ `schema.sql`), each applied once via the `schema_migrations` ledger — no ORM |
+| Schema Management | Raw SQL migrations 001–040 (+ `schema.sql`), each applied once via the `schema_migrations` ledger — no ORM |
 
 ---
 
@@ -121,7 +121,7 @@ fwms-workload-system/
  │   ├── api/               # Axios API client
  │   ├── components/        # Reusable UI components
  │   └── pages/             # Page components
- ├── migrations/            # SQL schema files 001–039 + schema.sql
+ ├── migrations/            # SQL schema files 001–040 + schema.sql
  ├── docs/                  # Setup guides
  ├── Dockerfile
  ├── docker-compose.yml

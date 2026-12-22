@@ -793,14 +793,18 @@ async def pipeline_status(
 @router.post("/approve-workload")
 async def approve_workload(
     hod_id: int = Depends(get_current_hod_id),
+    semester_id: int | None = None,
 ):
     """
     HOD approves and freezes the workload.
     Creates an immutable snapshot and locks the academic cycle.
+
+    semester_id is the semester the HOD was looking at. The request is refused
+    if another semester is next in line by now.
     """
     from app.reports.snapshot_service import create_snapshot
     try:
-        result = create_snapshot(approved_by=hod_id)
+        result = create_snapshot(approved_by=hod_id, expected_semester_id=semester_id)
     except RuntimeError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -904,29 +908,15 @@ def _get_snapshot_or_live_data() -> tuple[dict | None, str, int]:
     Returns (snapshot_or_none, academic_year, semester_id).
     Raises HTTP 400 if no semesters are ALLOCATED, OPEN, or FROZEN.
     """
-    from app.reports.snapshot_service import get_snapshot
+    from app.reports.snapshot_service import get_snapshot, select_report_cycle
     from app.db.session import get_transaction
     from sqlalchemy import text
     
     # Try to get snapshot first (for FROZEN cycles)
     with get_transaction() as session:
         # Check for any cycle that's OPEN, ALLOCATED, or FROZEN
-        cycle_row = session.execute(
-            text("""
-                SELECT c.id, ay.name, c.semester_id, c.status
-                FROM cycle c
-                JOIN academic_year ay ON c.academic_year_id = ay.id
-                WHERE c.status IN ('OPEN', 'ALLOCATED', 'FROZEN')
-                ORDER BY 
-                    CASE c.status
-                        WHEN 'FROZEN' THEN 1
-                        WHEN 'ALLOCATED' THEN 2
-                        WHEN 'OPEN' THEN 3
-                    END
-                LIMIT 1
-            """)
-        ).fetchone()
-        
+        cycle_row = select_report_cycle(session)
+
         if not cycle_row:
             raise HTTPException(
                 status_code=400,
