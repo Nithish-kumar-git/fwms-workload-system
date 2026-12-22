@@ -219,7 +219,8 @@ export const activateSemesterGroup = (data: {
 
 // ─── Pipeline & Approval ───
 export const getPipelineStatus = () => api.get('/reports/pipeline-status');
-export const approveWorkload = () => api.post('/reports/approve-workload');
+export const approveWorkload = (semesterId: number) =>
+    api.post('/reports/approve-workload', null, { params: { semester_id: semesterId } });
 
 // ─── Exports (snapshot-enforced) ───
 export const downloadMasterWorkload = () =>
