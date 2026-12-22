@@ -70,9 +70,9 @@ The dedicated backend does not publish interactive API documentation.
 
 ---
 
-## 📌 Current status (21 Dec 2026)
+## 📌 Current status (22 Dec 2026)
 
-Production runs commit [`b6c88e2`](https://github.com/Nithish-kumar-git/fwms-workload-system/commit/b6c88e20c2ff85fc9a3232f27acecae29b3ec9c1) (security containment, [PR #2](https://github.com/Nithish-kumar-git/fwms-workload-system/pull/2)) on Vercel + Render, with the Neon database credential rotated on 20 Dec 2026. Demo login is disabled on the institutional deployment. See **[docs/PROJECT_HANDOFF.md](docs/PROJECT_HANDOFF.md)** for deployments, the December security timeline, open items and release steps.
+Production runs on Vercel + Render and deploys from `main`. Demo login is not available on the institutional deployment. See **[docs/PROJECT_HANDOFF.md](docs/PROJECT_HANDOFF.md)** for deployments, recent changes and release steps.
 
 ---
 
