@@ -21,6 +21,38 @@ from app.db.session import get_transaction
 logger = logging.getLogger(__name__)
 
 
+# ─── Cycle Selection ──────────────────────────────────────────────────────────
+
+def select_report_cycle(session):
+    """
+    Pick the cycle that Final Approval and the exports work on.
+
+    Several semester cycles are active at once (II, IV and VI, for example), so
+    every caller must use the same order: a semester waiting for HOD approval,
+    then the most recently approved one, then an open one.
+
+    Returns a row (cycle_id, academic_year, semester_id, status) or None.
+    """
+    return session.execute(
+        text("""
+            SELECT c.id, ay.name, c.semester_id, c.status
+            FROM cycle c
+            JOIN academic_year ay ON ay.id = c.academic_year_id
+            WHERE c.status IN ('OPEN', 'ALLOCATED', 'FROZEN')
+            ORDER BY
+                CASE c.status
+                    WHEN 'ALLOCATED' THEN 1
+                    WHEN 'FROZEN' THEN 2
+                    WHEN 'OPEN' THEN 3
+                END,
+                c.frozen_at DESC NULLS LAST,
+                ay.name DESC,
+                c.semester_id
+            LIMIT 1
+        """)
+    ).fetchone()
+
+
 # ─── Pipeline Status ──────────────────────────────────────────────────────────
 
 def get_pipeline_status() -> dict:
@@ -43,21 +75,7 @@ def get_pipeline_status() -> dict:
     """
     with get_transaction() as session:
         # Get active cycle (OPEN, ALLOCATED, or FROZEN)
-        cycle = session.execute(
-            text("""
-                SELECT c.id, ay.name, c.semester_id, c.status
-                FROM cycle c
-                JOIN academic_year ay ON ay.id = c.academic_year_id
-                WHERE c.status IN ('OPEN', 'ALLOCATED', 'FROZEN')
-                ORDER BY 
-                    CASE c.status
-                        WHEN 'FROZEN' THEN 1
-                        WHEN 'ALLOCATED' THEN 2
-                        WHEN 'OPEN' THEN 3
-                    END
-                LIMIT 1
-            """)
-        ).fetchone()
+        cycle = select_report_cycle(session)
 
         if not cycle:
             return {
@@ -355,21 +373,7 @@ def create_snapshot(approved_by: int) -> dict:
         RuntimeError on validation failure
     """
     with get_transaction() as session:
-        # Get active cycle (OPEN or ALLOCATED, not FROZEN)
-        cycle = session.execute(
-            text("""
-                SELECT c.id, ay.name, c.semester_id, c.status
-                FROM cycle c
-                JOIN academic_year ay ON ay.id = c.academic_year_id
-                WHERE c.status IN ('OPEN', 'ALLOCATED')
-                ORDER BY 
-                    CASE c.status
-                        WHEN 'ALLOCATED' THEN 1
-                        WHEN 'OPEN' THEN 2
-                    END
-                LIMIT 1
-            """)
-        ).fetchone()
+        cycle = select_report_cycle(session)
 
         if not cycle:
             raise RuntimeError("No active cycle found.")
@@ -393,25 +397,38 @@ def create_snapshot(approved_by: int) -> dict:
                 "already_existed": True,
             }
 
-        # Build snapshot data
-        snapshot_data = _build_snapshot_data(session, ay, semester_id)
+        # _build_snapshot_data also lists faculty without subjects, so it is never
+        # empty. Count allocations, or an empty snapshot could be frozen for good.
+        allocations_count = session.execute(
+            text("""
+                SELECT COUNT(*)
+                FROM allocation a
+                JOIN subject_offering so ON so.id = a.subject_offering_id
+                WHERE so.academic_year = :year AND so.semester_id = :sem_id
+            """),
+            {"year": ay, "sem_id": semester_id},
+        ).scalar()
 
-        if not snapshot_data:
+        if status != "ALLOCATED" or allocations_count == 0:
             raise RuntimeError(
-                "Cannot create snapshot — no allocation data found. "
+                "Cannot create snapshot — no allocation is waiting for approval. "
                 "Run allocation first."
             )
+
+        # Build snapshot data
+        snapshot_data = _build_snapshot_data(session, ay, semester_id)
 
         # Insert snapshot (immutable: DB triggers prevent UPDATE/DELETE)
         snapshot_id = session.execute(
             text("""
                 INSERT INTO workload_snapshot
-                    (academic_year, semester_id, approved_by, snapshot_data)
-                VALUES (:year, :sem_id, :approved_by, :data)
+                    (academic_year, semester_id, semester_type, approved_by, snapshot_data)
+                VALUES (:year, :sem_id, :sem_type, :approved_by, :data)
                 RETURNING id
             """),
             {
                 "year": ay, "sem_id": semester_id,
+                "sem_type": "ODD" if semester_id in (1, 3, 5) else "EVEN",
                 "approved_by": approved_by,
                 "data": json.dumps(snapshot_data),
             },
@@ -475,27 +492,12 @@ def get_snapshot() -> dict:
         RuntimeError if no active cycle or no snapshot exists.
     """
     with get_transaction() as session:
-        # Get active cycle (prefer FROZEN, then ALLOCATED, then OPEN)
-        cycle = session.execute(
-            text("""
-                SELECT ay.name, c.semester_id
-                FROM cycle c
-                JOIN academic_year ay ON ay.id = c.academic_year_id
-                WHERE c.status IN ('OPEN', 'ALLOCATED', 'FROZEN')
-                ORDER BY 
-                    CASE c.status
-                        WHEN 'FROZEN' THEN 1
-                        WHEN 'ALLOCATED' THEN 2
-                        WHEN 'OPEN' THEN 3
-                    END
-                LIMIT 1
-            """)
-        ).fetchone()
+        cycle = select_report_cycle(session)
 
         if not cycle:
             raise RuntimeError("No active cycle found.")
 
-        ay, semester_id = cycle
+        _, ay, semester_id, _ = cycle
 
         row = session.execute(
             text("""

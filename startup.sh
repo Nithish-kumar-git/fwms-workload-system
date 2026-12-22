@@ -79,6 +79,7 @@ schema.sql
 037_fix_ct_program_names.sql
 038_set_missing_curriculum_years.sql
 039_fix_staff_roles.sql
+040_snapshot_semester_id.sql
 "
 
 psql $DATABASE_URL -q -c "CREATE TABLE IF NOT EXISTS schema_migrations (

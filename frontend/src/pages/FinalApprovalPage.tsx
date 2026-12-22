@@ -28,6 +28,7 @@ export default function FinalApprovalPage() {
             const res = await getPipelineStatus();
             setStatus(res.data);
         } catch {
+            setStatus(null);
             addToast('Failed to load pipeline status', 'error');
         } finally {
             setLoading(false);
@@ -119,6 +120,14 @@ export default function FinalApprovalPage() {
                 </button>
             </div>
 
+            {!status && (
+                <div className="glass-card" role="alert" style={{ padding: '1.5rem', color: '#f87171' }}>
+                    <AlertCircle size={20} /> The approval status could not be loaded, so nothing can be
+                    approved or exported from here right now. Use Refresh to try again.
+                </div>
+            )}
+
+            {status && <>
             {/* Pipeline Status */}
             <div className="glass-card" style={{ padding: '1.5rem', marginBottom: '1.5rem' }}>
                 <h3 style={{ fontWeight: 700, marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
@@ -220,6 +229,7 @@ export default function FinalApprovalPage() {
                     </button>
                 </div>
             </div>
+            </>}
         </div>
     );
 }

@@ -18,7 +18,7 @@ Faculty Workload Management System for an academic department. Faculty submit su
 | Backend | FastAPI (Python 3.12 in Docker, 3.11 in CI) + Uvicorn, raw SQL (no ORM) (`app/`) |
 | Database | PostgreSQL 18 on Neon |
 | Auth | Google OAuth 2.0 + JWT (HS256); domain-restricted |
-| Schema | `migrations/001…039` + `schema.sql`, applied once each and recorded in the `schema_migrations` ledger (since PR #2) |
+| Schema | `migrations/001…040` + `schema.sql`, applied once each and recorded in the `schema_migrations` ledger (since PR #2) |
 | CI | GitHub Actions `ci.yml`: security-gate tests, `pip-audit`, frontend build, `npm audit --audit-level=high` |
 
 Backend modules (`app/`): `auth`, `admin`, `allocation`, `audit`, `coordinator`, `curriculum`, `notifications`, `preference`, `reports`, `selection`, `staff`, `subjects`, `health`, `core` (config, DB, middleware).
@@ -86,6 +86,21 @@ cd frontend && npm run build && npm audit --audit-level=high
 ```
 
 Database rules: never run one-off migration, seed or repair scripts against production. Take a backup before any schema change and verify the data afterwards.
+
+### Migration 040 (`workload_snapshot.semester_id`)
+
+Final Approval needs this migration. The startup script applies it on the first start after the merge, before the server accepts requests.
+
+1. Before merging, check that `SELECT count(*) FROM workload_snapshot;` returns 0. A snapshot that already exists cannot be mapped from ODD/EVEN to one semester, so the migration would roll back and change nothing.
+2. Take a database backup.
+3. After the deployment, check the column itself. The startup script records a migration as applied even when its SQL failed:
+
+   ```sql
+   SELECT is_nullable FROM information_schema.columns
+   WHERE table_name = 'workload_snapshot' AND column_name = 'semester_id';   -- expect one row: NO
+   ```
+
+If the code has to be rolled back, the new column can stay: the previous version could not save snapshots with or without it.
 
 ## 6. Release procedure (institutional)
 
