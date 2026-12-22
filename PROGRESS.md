@@ -1,3 +1,9 @@
+> **HISTORICAL LOG — superseded (21 December 2026).** This file records an older task (June 2026) and is **not** the current state.
+> In particular, the statement below that demo login is "always available (no DEV_AUTH_BYPASS gate)" is **no longer true**:
+> since [PR #2](https://github.com/Nithish-kumar-git/fwms-workload-system/pull/2) (`b6c88e2`, 19 Dec 2026) `POST /api/auth/demo-login`
+> returns 404 unless `DEMO_LOGIN_ENABLED=true`, and that flag is refused in production. It is enabled only on the isolated recruiter-demo backend.
+> Current state: [docs/PROJECT_HANDOFF.md](docs/PROJECT_HANDOFF.md).
+
 # Task 6: Demo Login Button - COMPLETE ✅
 
 ## Status

@@ -33,7 +33,6 @@ export default function FacultyDashboardPage() {
     const [loading, setLoading] = useState(true);
     const [mySubjects, setMySubjects] = useState<AssignedSubject[]>([]);
     
-    console.log('USER CT DATA:', JSON.stringify({is_ct: user?.is_class_teacher, prog: user?.ct_program, sec: user?.ct_section, sem: user?.ct_semester}));
 
     useEffect(() => {
         const load = async () => {

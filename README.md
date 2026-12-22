@@ -5,7 +5,7 @@
 
 [![Recruiter Demo](https://img.shields.io/badge/Recruiter%20Demo-Visit%20App-blue?style=for-the-badge)](https://fwms-recruiter-demo.vercel.app/)
 [![FastAPI](https://img.shields.io/badge/Backend-FastAPI-009688?style=for-the-badge)](https://fastapi.tiangolo.com)
-[![React](https://img.shields.io/badge/Frontend-React%2018-61DAFB?style=for-the-badge)](https://react.dev)
+[![React](https://img.shields.io/badge/Frontend-React%2019-61DAFB?style=for-the-badge)](https://react.dev)
 [![PostgreSQL](https://img.shields.io/badge/Database-PostgreSQL-4169E1?style=for-the-badge)](https://neon.tech)
 
 ## 🔗 Public deployments
@@ -65,8 +65,11 @@ The dedicated backend does not publish interactive API documentation.
 - 🧮 **Built using DAX measures**, custom KPI cards, and cross-page navigation
 - 🗄️ **Data sourced** from the FWMS Neon PostgreSQL database via CSV export
 
-> 📸 **Dashboard screenshots below**
-> *(to be added)*
+---
+
+## 📌 Current status (22 Dec 2026)
+
+Production runs on Vercel + Render and deploys from `main`. Demo login is not available on the institutional deployment. See **[docs/PROJECT_HANDOFF.md](docs/PROJECT_HANDOFF.md)** for deployments, recent changes and release steps.
 
 ---
 
@@ -74,14 +77,14 @@ The dedicated backend does not publish interactive API documentation.
 
 | Layer | Technology |
 |---|---|
-| Frontend | React 18 + TypeScript + Vite |
-| Backend | FastAPI (Python 3.11) + Uvicorn |
+| Frontend | React 19 + TypeScript + Vite 7 |
+| Backend | FastAPI (Python 3.12) + Uvicorn |
 | Database | PostgreSQL on Neon (serverless) |
 | Auth | Google OAuth 2.0 + JWT (HS256) |
 | Containerization | Docker + Docker Compose |
 | Frontend Hosting | Vercel (auto-deploy from main) |
 | Backend Hosting | Render (Docker, free tier) |
-| Schema Management | 39 raw SQL migrations — no ORM |
+| Schema Management | Raw SQL migrations 001–039 (+ `schema.sql`), each applied once via the `schema_migrations` ledger — no ORM |
 
 ---
 
@@ -118,7 +121,7 @@ fwms-workload-system/
  │   ├── api/               # Axios API client
  │   ├── components/        # Reusable UI components
  │   └── pages/             # Page components
- ├── migrations/            # 39 SQL schema files (001–039)
+ ├── migrations/            # SQL schema files 001–039 + schema.sql
  ├── docs/                  # Setup guides
  ├── Dockerfile
  ├── docker-compose.yml
@@ -146,7 +149,8 @@ pytest tests/ --cov=app --cov-report=html
 
 **Test Coverage:**
 - Health endpoint (service status)
-- Demo login (no-auth user creation)
+- Demo login gate (disabled unless `DEMO_LOGIN_ENABLED=true`; refused in production)
+- Security gates (`tests/test_security_gates.py`, run in CI without a database)
 - Authentication & authorization (JWT validation)
 - Integration tests (window lifecycle, FCFS)
 

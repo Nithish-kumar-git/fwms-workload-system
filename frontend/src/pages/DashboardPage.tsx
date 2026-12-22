@@ -35,7 +35,6 @@ export default function DashboardPage() {
     const [subjectsLoading, setSubjectsLoading] = useState(true);
     const { toasts, addToast, removeToast } = useToast();
     
-    console.log('USER CT DATA:', JSON.stringify({is_ct: user?.is_class_teacher, prog: user?.ct_program, sec: user?.ct_section, sem: user?.ct_semester}));
 
     const loadData = () => {
         setLoading(true);
