@@ -15,6 +15,15 @@ interface AllocResult {
     faculty_balanced: number;
     allocations: any[];
     unallocated: any[];
+    // Only returned when running all open semesters
+    results?: {
+        semester_id: number;
+        semester_label: string;
+        status: 'success' | 'failed';
+        assigned: number;
+        unassigned: number;
+        error?: string;
+    }[];
 }
 
 export default function AllocationPage() {
@@ -84,6 +93,10 @@ export default function AllocationPage() {
             setResult(res.data);
             
             // Show summary toast
+            if (!res.data.success) {
+                addToast(res.data.message, 'error');
+                return;
+            }
             const summary = `All open semesters allocated: ${res.data.subjects_assigned} assigned, ${res.data.subjects_unassigned} unallocated`;
             addToast(summary, res.data.subjects_unassigned > 0 ? 'info' : 'success');
         } catch (err: any) {
@@ -187,6 +200,23 @@ export default function AllocationPage() {
 
             {result && !running && (
                 <>
+                    {/* Per-semester outcome of a run over all open semesters */}
+                    {result.results && (
+                        <div className="glass-card" style={{ padding: '1rem 1.25rem', marginBottom: '1.5rem' }}>
+                            {result.results.map((r) => (
+                                <div key={r.semester_id} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.25rem 0', fontSize: '0.875rem' }}>
+                                    {r.status === 'success'
+                                        ? <CheckCircle size={16} className="text-green-600" />
+                                        : <AlertCircle size={16} className="text-red-600" />}
+                                    <strong>Semester {r.semester_label}:</strong>
+                                    {r.status === 'success'
+                                        ? `${r.assigned} assigned, ${r.unassigned} unassigned`
+                                        : `Not allocated. ${r.error}`}
+                                </div>
+                            ))}
+                        </div>
+                    )}
+
                     {/* Stats */}
                     <div className="stat-grid" style={{ marginBottom: '1.5rem' }}>
                         <div className="stat-card glass-card flex flex-col justify-center">
