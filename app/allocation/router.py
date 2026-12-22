@@ -27,7 +27,8 @@ router = APIRouter(prefix="/api/allocation", tags=["allocation"])
 class AllocationScope(BaseModel):
     academic_year: str | None = None
     semester_id: int | None = None  # NEW: semester_id (1-6)
-    program_id: int | None = None
+    program_id: int | None = None  # Refused: a run always covers the whole semester
+    replace_existing: bool = False  # Must be true to replace stored allocations
 
 @router.post("/run", response_model=AllocationRunResponse)
 async def run_allocation(
@@ -47,8 +48,9 @@ async def run_allocation(
     subjects to faculty. Unallocated subjects are assigned to
     lowest-load compatible faculty in the final pass.
     
-    Re-running replaces the previous allocations of that semester until it is
-    approved. Other semesters are never changed.
+    If the semester already has allocations, the response is HTTP 409 and nothing
+    changes, unless replace_existing is true. Replacing them also removes manual
+    overrides. Other semesters are never changed.
     """
     if scope is None:
         scope = AllocationScope()
@@ -104,7 +106,8 @@ async def run_allocation(
                 semester_type=None,  # No longer used
                 academic_cycle_id=None,  # No longer used
                 program_id=scope.program_id,
-                semester_id=sem_id
+                semester_id=sem_id,
+                replace_existing=scope.replace_existing
             )
         except Exception as e:
             logger.error(f"Allocation engine failed for semester {sem_id}: {e}", exc_info=True)
@@ -114,7 +117,10 @@ async def run_allocation(
             )
         
         if not result["success"]:
-            raise HTTPException(status_code=400, detail=result["message"])
+            raise HTTPException(
+                status_code=409 if result.get("existing_allocations") else 400,
+                detail=result["message"],
+            )
         
         # Aggregate results
         all_allocations.extend(result["allocations"])
@@ -160,8 +166,9 @@ async def run_all_open_semesters(
     """
     Run allocation for every cycle with status='OPEN', one after another.
 
-    Each semester is saved on its own, so one failure does not undo the others.
-    success is true only when every open semester was allocated; "results" says
+    Stored allocations are never replaced here: an open semester that already has
+    some is reported as failed. Each semester is saved on its own, so one failure
+    does not undo the others. success is true only when every open semester was allocated; "results" says
     what happened to each. If none could be allocated, the response is HTTP 400.
     """
     from app.db.session import get_transaction

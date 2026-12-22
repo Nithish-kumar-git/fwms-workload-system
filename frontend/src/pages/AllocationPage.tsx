@@ -34,7 +34,6 @@ export default function AllocationPage() {
 
     const [cycleYear, setCycleYear] = useState('');
     const [cycleSem, setCycleSem] = useState<number>(0); // Now stores semester_id (1-6)
-    const [programId, setProgramId] = useState<number | null>(null);
 
     const { toasts, addToast, removeToast } = useToast();
 
@@ -61,11 +60,17 @@ export default function AllocationPage() {
         setRunning(true);
         setResult(null);
         try {
-            const res = await runAllocation({
-                academic_year: cycleYear,
-                semester_id: cycleSem,
-                program_id: programId,
+            const scope = { academic_year: cycleYear, semester_id: cycleSem };
+            const res = await runAllocation(scope).catch((err: any) => {
+                // 409: the semester already has allocations. Replace them only if confirmed.
+                if (err.response?.status !== 409) throw err;
+                if (!confirm(`${err.response.data.detail}\n\nReplace them?`)) return null;
+                return runAllocation({ ...scope, replace_existing: true });
             });
+            if (!res) {
+                addToast('Nothing was changed. The existing allocations were kept.', 'info');
+                return;
+            }
             setResult(res.data);
             
             // Show summary toast
@@ -152,21 +157,6 @@ export default function AllocationPage() {
                             Semester (Active Cycle)
                         </label>
                         <input className="form-input w-40" style={{ background: '#f9fafb', color: '#9ca3af', cursor: 'not-allowed' }} value={cycleSem ? `Semester ${cycleSem}` : ''} disabled />
-                    </div>
-                    <div className="flex flex-col gap-1.5">
-                        <label style={{ fontSize: '0.8125rem', fontWeight: 500, color: '#6b7280', paddingLeft: '0.25rem' }}>
-                            Target Program Filter
-                        </label>
-                        <select
-                            className="form-select w-56"
-                            value={programId === null ? '' : programId.toString()}
-                            onChange={(e) => setProgramId(e.target.value === '' ? null : parseInt(e.target.value))}
-                            disabled={running}
-                        >
-                            <option value="">All Programs (Entire Cycle)</option>
-                            <option value="1">MCA</option>
-                            <option value="2">BCA</option>
-                        </select>
                     </div>
                     <div className="ml-2">
                         <button onClick={handleRunAll} className="btn" disabled={running} style={{ background: '#16a34a', color: '#fff', marginBottom: '0.75rem', width: '100%', padding: '0.75rem 1.25rem', fontSize: '0.9375rem', fontWeight: 600 }}>

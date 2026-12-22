@@ -115,8 +115,10 @@ def _cycles():
     return dict(_sql("SELECT semester_id, status FROM cycle WHERE semester_id IN (2, 4, 6)"))
 
 
-def _run(client, headers, semester_id):
-    return client.post(RUN, json={"academic_year": YEAR, "semester_id": semester_id}, headers=headers)
+def _run(client, headers, semester_id, **extra):
+    return client.post(
+        RUN, json={"academic_year": YEAR, "semester_id": semester_id, **extra}, headers=headers
+    )
 
 
 def _approve(semester_id):
@@ -170,7 +172,8 @@ def test_rerun_replaces_only_its_own_allocations(client, coordinator):
     _run(client, coordinator, 2)
     _run(client, coordinator, 4)
     second, fourth = _allocations(2), _allocations(4)
-    assert _run(client, coordinator, 2).json()["subjects_assigned"] == len(second)
+    rerun = _run(client, coordinator, 2, replace_existing=True)
+    assert rerun.json()["subjects_assigned"] == len(second)
     assert len(_allocations(2)) == len(second)
     assert _allocations(4) == fourth
 
@@ -211,12 +214,66 @@ def test_freeze_from_another_year_does_not_block(client, coordinator):
         )
 
 
+def test_rerun_needs_confirmation_to_replace_manual_changes(client, coordinator):
+    _add_preferences(2)
+    _run(client, coordinator, 2)
+    allocation_id, staff_id = _allocations(2)[0][:2]
+    _sql(
+        """UPDATE allocation SET staff_id = (
+               SELECT id FROM staff WHERE is_active AND id <> :old ORDER BY id LIMIT 1)
+           WHERE id = :id""",
+        id=allocation_id, old=staff_id,
+    )
+    changed = _allocations(2)
+    refused = _run(client, coordinator, 2)
+    assert refused.status_code == 409 and "manual changes" in refused.json()["detail"]
+    assert _allocations(2) == changed and _cycles()[2] == "ALLOCATED"
+    assert _run(client, coordinator, 2, replace_existing=True).json()["success"]
+    assert _allocations(2) != changed
+
+
+def test_run_finishing_during_another_is_not_replaced(client, coordinator, monkeypatch):
+    from app.allocation import service
+
+    _add_preferences(2)
+    original = service._run_allocation_for_semester
+
+    def other_run_first(**kwargs):
+        monkeypatch.setattr(service, "_run_allocation_for_semester", original)
+        assert _run(client, coordinator, 2).json()["success"]
+        return original(**kwargs)
+
+    monkeypatch.setattr(service, "_run_allocation_for_semester", other_run_first)
+    assert _run(client, coordinator, 2).status_code == 409
+    assert _allocations(2)
+
+
+def test_single_programme_run_is_refused(client, coordinator):
+    _add_preferences(2)
+    _run(client, coordinator, 2)
+    before = _allocations(2)
+    programme = _sql("SELECT program_id FROM subject_offering WHERE semester_id = 2 LIMIT 1")[0][0]
+    response = _run(client, coordinator, 2, program_id=programme, replace_existing=True)
+    assert response.status_code == 400 and "whole semester" in response.json()["detail"]
+    assert _allocations(2) == before
+
+
+def test_run_all_never_replaces_allocations_of_an_open_semester(client, coordinator):
+    _add_preferences(2, 4)
+    _run(client, coordinator, 2)
+    before = _allocations(2)
+    _sql("UPDATE cycle SET status = 'OPEN' WHERE semester_id = 2")
+    body = client.post(RUN_ALL, json={}, headers=coordinator).json()
+    assert body["success"] is False and "already has" in body["message"]
+    assert _allocations(2) == before and _allocations(4)
+
+
 def test_failed_run_keeps_the_earlier_result(client, coordinator, monkeypatch):
     _add_preferences(2)
     _run(client, coordinator, 2)
     before = _allocations(2)
     _fail_for(monkeypatch, 2)
-    assert _run(client, coordinator, 2).status_code == 500
+    assert _run(client, coordinator, 2, replace_existing=True).status_code == 500
     assert _allocations(2) == before
 
 
@@ -234,7 +291,7 @@ def test_error_while_saving_rolls_everything_back(client, coordinator, monkeypat
         return result
 
     monkeypatch.setattr(service, "_run_allocation_for_semester", bad_row)
-    assert _run(client, coordinator, 2).status_code == 500
+    assert _run(client, coordinator, 2, replace_existing=True).status_code == 500
     assert _allocations(2) == before
 
 
@@ -264,7 +321,7 @@ def test_approval_during_a_run_is_not_overwritten(client, coordinator, monkeypat
         return result
 
     monkeypatch.setattr(service, "_run_allocation_for_semester", approved_meanwhile)
-    assert _run(client, coordinator, 2).status_code == 400
+    assert _run(client, coordinator, 2, replace_existing=True).status_code == 400
     assert _allocations(2) == before and _cycles()[2] == "FROZEN"
 
 

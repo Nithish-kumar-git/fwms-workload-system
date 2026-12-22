@@ -57,8 +57,7 @@ def _run_allocation_for_semester(
     semester_type: str,
     semester_id: int,
     semester_label: str,
-    semester_capacity: dict,
-    program_id: int | None = None
+    semester_capacity: dict
 ) -> dict:
     """
     Run allocation for a single semester.
@@ -133,12 +132,9 @@ def _run_allocation_for_semester(
                 WHERE c.id = :cid
                   AND so.is_active = true
                   AND so.semester_id = :sem_id
+                ORDER BY so.id
         """
         offering_params = {"cid": cycle_id, "sem_id": semester_id}
-        if program_id is not None:
-            offering_sql += "  AND so.program_id = :pid\n"
-            offering_params["pid"] = program_id
-        offering_sql += "  ORDER BY so.id"
         
         offering_rows = session.execute(
             text(offering_sql), offering_params
@@ -449,6 +445,28 @@ def _failure(message: str) -> dict:
     }
 
 
+def _refuse_to_replace(semester_label: str, existing: int) -> dict:
+    """Result of a run that would have replaced stored allocations."""
+    return _failure(
+        f"Semester {semester_label} already has {existing} allocations. Running again would "
+        "replace all of them, including manual changes."
+    ) | {"existing_allocations": existing}
+
+
+def _count_allocations(session, cycle_id: int) -> int:
+    """Stored allocations that a run for this cycle would replace."""
+    return session.execute(
+        text("""
+            SELECT COUNT(*) FROM allocation a
+            JOIN subject_offering so ON so.id = a.subject_offering_id
+            JOIN cycle c ON c.academic_year_id = so.academic_year_id
+                        AND c.semester_id = so.semester_id
+            WHERE c.id = :cid
+        """),
+        {"cid": cycle_id},
+    ).scalar()
+
+
 def _find_target_cycle(session, semester_id: int, academic_year: str | None):
     """
     Find the cycle to allocate for a semester: the open one, or one that is
@@ -487,7 +505,8 @@ def run_allocation(
     semester_type: str | None = None,  # DEPRECATED: No longer used, kept for API compatibility
     academic_cycle_id: int | None = None,
     program_id: int | None = None,
-    semester_id: int | None = None
+    semester_id: int | None = None,
+    replace_existing: bool = False
 ) -> dict:
     """
     Run the complete allocation engine for a SINGLE SEMESTER.
@@ -504,6 +523,13 @@ def run_allocation(
     NOTE: semester_type parameter is deprecated and ignored.
     The system now uses semester_id (1-6) instead of semester_type (ODD/EVEN).
     
+    Stored allocations, which may include manual overrides, are replaced only
+    with replace_existing=True. Otherwise the run changes nothing and the result
+    has "existing_allocations" set to their number.
+
+    program_id is refused: a run covers the whole semester, so saving one
+    programme's result would remove the allocations of all the others.
+
     Steps:
     1. Validate semester selection
     2. Load staff with workload norms
@@ -525,6 +551,12 @@ def run_allocation(
     if not semester_id:
         return _failure("semester_id is required for allocation. Please specify which semester to allocate.")
 
+    if program_id is not None:
+        return _failure(
+            "Allocation runs for a whole semester. Running a single programme is not "
+            "supported, because it would remove the allocations of the other programmes."
+        )
+
     with get_transaction() as session:
         cycle = _find_target_cycle(session, semester_id, academic_year)
         if cycle is None:
@@ -541,6 +573,10 @@ def run_allocation(
             return _failure(f"Must run allocation for this semester's cycle (ID {cycle_id}).")
         if is_frozen:
             return _failure("Cannot run allocation: Semester is FROZEN (finalized by HOD). No modifications allowed.")
+
+        existing = _count_allocations(session, cycle_id)
+        if existing and not replace_existing:
+            return _refuse_to_replace(target_semester_label, existing)
 
         pref_count = session.execute(
             text("SELECT COUNT(*) FROM faculty_preference WHERE cycle_id = :cid"),
@@ -602,8 +638,7 @@ def run_allocation(
         semester_type=semester_type,
         semester_id=target_semester_id,
         semester_label=target_semester_label,
-        semester_capacity=staff_capacity,
-        program_id=program_id
+        semester_capacity=staff_capacity
     )
     
     all_allocations = sem_result["allocations"]
@@ -634,6 +669,13 @@ def run_allocation(
         ).rowcount
         if not claimed:
             return _failure(f"Semester {target_semester_label} was approved or closed during allocation.")
+
+        # Checked again under the lock: another run may have finished meanwhile.
+        existing = _count_allocations(session, cycle_id)
+        if existing and not replace_existing:
+            session.rollback()
+            return _refuse_to_replace(target_semester_label, existing)
+
         session.execute(
             text("UPDATE semester SET state = 'ALLOCATED', allocated_at = now() WHERE id = :sid"),
             {"sid": target_semester_id}
@@ -787,6 +829,7 @@ def run_allocation(
                     f'"semester_label": "{target_semester_label}", '
                     f'"total_assigned": {len(all_allocations)}, '
                     f'"total_unassigned": {len(all_unallocated)}, '
+                    f'"replaced": {deleted_allocs}, '
                     f'"overloaded": {overloaded}, '
                     f'"underloaded": {underloaded}}}'
                 )
