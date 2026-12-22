@@ -278,7 +278,7 @@ export default function LoginPage() {
 
                 <p style={{
                     fontSize: '11px',
-                    color: '#d1d5db',
+                    color: '#6b7280',
                     marginTop: '20px'
                 }}>@hindustanuniv.ac.in accounts only</p>
 
