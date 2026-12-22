@@ -106,8 +106,6 @@ export default function LoginPage() {
             const res = await fetch(`${apiUrl}/api/auth/dev-login/${staffId}`, { method: 'POST' });
             const data = await res.json();
 
-            console.log(`DEV LOGIN (${label}): staff_id=${staffId}`, data);
-
             if (!res.ok) {
                 setError(data.detail || `Dev login failed (${res.status})`);
                 return;
@@ -137,8 +135,6 @@ export default function LoginPage() {
         try {
             const res = await demoLogin();
             const data = res.data;
-
-            console.log('DEMO LOGIN:', data);
 
             if (data.access_token) {
                 localStorage.setItem('jwt_token', data.access_token);

@@ -107,8 +107,6 @@ export default function PreferencesPage() {
         setOfferingsLoading(true);
         try {
             const res = await getSubjectSummary();
-            console.log('Subject Summary API Response:', res.data);
-            console.log('Records count:', res.data.records?.length || 0);
             setOfferings(res.data.records || []);
         } catch (err) {
             console.error('Failed to load subject offerings:', err);

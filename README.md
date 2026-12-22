@@ -65,9 +65,6 @@ The dedicated backend does not publish interactive API documentation.
 - 🧮 **Built using DAX measures**, custom KPI cards, and cross-page navigation
 - 🗄️ **Data sourced** from the FWMS Neon PostgreSQL database via CSV export
 
-> 📸 **Dashboard screenshots below**
-> *(to be added)*
-
 ---
 
 ## 📌 Current status (22 Dec 2026)
@@ -81,7 +78,7 @@ Production runs on Vercel + Render and deploys from `main`. Demo login is not av
 | Layer | Technology |
 |---|---|
 | Frontend | React 19 + TypeScript + Vite 7 |
-| Backend | FastAPI (Python 3.11) + Uvicorn |
+| Backend | FastAPI (Python 3.12) + Uvicorn |
 | Database | PostgreSQL on Neon (serverless) |
 | Auth | Google OAuth 2.0 + JWT (HS256) |
 | Containerization | Docker + Docker Compose |

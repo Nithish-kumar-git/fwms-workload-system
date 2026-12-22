@@ -15,7 +15,7 @@ Faculty Workload Management System for an academic department. Faculty submit su
 | Layer | Technology |
 |---|---|
 | Frontend | React 19 + TypeScript 5.9 + Vite 7 (`frontend/`) |
-| Backend | FastAPI (Python 3.11) + Uvicorn, raw SQL (no ORM) (`app/`) |
+| Backend | FastAPI (Python 3.12 in Docker, 3.11 in CI) + Uvicorn, raw SQL (no ORM) (`app/`) |
 | Database | PostgreSQL 18 on Neon |
 | Auth | Google OAuth 2.0 + JWT (HS256); domain-restricted |
 | Schema | `migrations/001…039` + `schema.sql`, applied once each and recorded in the `schema_migrations` ledger (since PR #2) |
@@ -55,6 +55,7 @@ Branch → deployment rules that matter:
 - The free backend instance sleeps when idle. The first request can take up to about a minute.
 - `VITE_API_URL` is read at build time: after changing it, redeploy the frontend without the build cache.
 - A full staff sign-in needs an authorised staff account.
+- The frontend signs in with a signed 4-hour token (`frontend/src/api/client.ts`), so a backend restart does not sign users out. The in-memory session store only backs the optional cookie, and Redis is not needed.
 
 ## 4. Open items
 
@@ -64,7 +65,6 @@ Open security, operational and access items are tracked in the owner's private s
 |---|---|---|
 | 1 | `feature/recruiter-demo` has diverged from `main` and holds the demo documentation. | Owner: keep as a long-lived demo branch or merge selectively. |
 | 2 | The recruiter-demo frontend was uploaded by CLI and has no commit metadata; redeploy from the branch when convenient. | Owner |
-| 3 | The repo root holds one-off scripts and fixtures; move them to `scripts/legacy/` in a later cleanup PR. | Owner |
 
 ## 5. Development
 
@@ -98,5 +98,6 @@ Database rules: never run one-off migration, seed or repair scripts against prod
 - Merged: [PR #1](https://github.com/Nithish-kumar-git/fwms-workload-system/pull/1) (recruiter-demo docs), [PR #2](https://github.com/Nithish-kumar-git/fwms-workload-system/pull/2) (security hardening).
 - Commits: [`b6c88e2`](https://github.com/Nithish-kumar-git/fwms-workload-system/commit/b6c88e20c2ff85fc9a3232f27acecae29b3ec9c1) (production), [`dcd403e`](https://github.com/Nithish-kumar-git/fwms-workload-system/commit/dcd403e5607a31b31ba6f8255d3d7eb12319395c) (demo backend).
 - Demo docs: [docs/RECRUITER_DEMO.md](RECRUITER_DEMO.md), [demo handoff on its branch](https://github.com/Nithish-kumar-git/fwms-workload-system/blob/feature/recruiter-demo/docs/FWMS_RECRUITER_DEMO_HANDOFF.md).
+- Old one-off scripts: [scripts/legacy](../scripts/legacy/README.md). Early blueprint: [docs/history](history/README.md).
 - Setup: [docs/DOCKER.md](DOCKER.md), [docs/OAUTH_SETUP.md](OAUTH_SETUP.md).
 - Ecosystem overview: the owner's private `MASTER_PROJECT_STATUS.md` (not published).

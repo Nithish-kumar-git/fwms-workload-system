@@ -48,8 +48,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         try {
             const res = await getCurrentUser();
-            console.log('AUTH: user from /auth/me →', res.data);
-            console.log('USER ROLE:', res.data.role);
             setUser(res.data);
         } catch {
             setUser(null);

@@ -75,7 +75,6 @@ export default function ReviewPage() {
     const loadStaffList = async () => {
         try {
             const res = await getStaffList();
-            console.log('Staff list loaded:', res.data.length, 'items', res.data.slice(0, 3));
             setStaffList(res.data);
         } catch (err) {
             console.error('Failed to load staff list:', err);
@@ -89,10 +88,8 @@ export default function ReviewPage() {
             addToast('Please select a staff member', 'error');
             return;
         }
-        console.log('Selected staff id:', selectedStaffId, 'type:', typeof selectedStaffId);
         setOverriding(true);
         try {
-            console.log(`Overriding allocation ${selected.allocation_id} to staff ${selectedStaffId}`);
             await overrideAllocation(selected.allocation_id, selectedStaffId);
             addToast('Allocation overridden successfully', 'success');
             setSelected(null);
@@ -261,7 +258,6 @@ export default function ReviewPage() {
                                         <div
                                             key={staff.id}
                                             onClick={() => {
-                                                console.log('Staff clicked:', staff.id, staff.emp_code, staff.name, 'type:', typeof staff.id);
                                                 setSelectedStaffId(staff.id);
                                                 setSearchTerm(`${staff.emp_code} - ${staff.name}`);
                                             }}
