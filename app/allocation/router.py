@@ -3,7 +3,8 @@ FastAPI router for allocation endpoints.
 Spec reference: final_system_specification.md Section 2 (Category B)
 
 Endpoints:
-  POST /api/allocation/run    Run the allocation engine (coordinator only)
+  POST /api/allocation/run      Allocate one semester (coordinator only)
+  POST /api/allocation/run-all  Allocate every open semester (coordinator only)
 """
 from pydantic import BaseModel
 from fastapi import APIRouter, Depends, HTTPException
@@ -26,7 +27,8 @@ router = APIRouter(prefix="/api/allocation", tags=["allocation"])
 class AllocationScope(BaseModel):
     academic_year: str | None = None
     semester_id: int | None = None  # NEW: semester_id (1-6)
-    program_id: int | None = None
+    program_id: int | None = None  # Refused: a run always covers the whole semester
+    replace_existing: bool = False  # Must be true to replace stored allocations
 
 @router.post("/run", response_model=AllocationRunResponse)
 async def run_allocation(
@@ -39,45 +41,17 @@ async def run_allocation(
     UPDATED: Multi-semester allocation.
     - Accepts either semester_id OR (academic_year + semester_type)
     - If semester_id provided, allocates ONLY that semester
-    - If academic_year + semester_type provided, allocates ALL semesters in the cycle
-    - Allocates subjects across all 6 semesters (I through VI)
+    - If only academic_year provided, allocates the semester of the active cycle
     
     Coordinator-only endpoint. Processes all faculty preferences,
     enforces workload/shift/multi-section constraints, and assigns
     subjects to faculty. Unallocated subjects are assigned to
     lowest-load compatible faculty in the final pass.
     
-    This is idempotent — re-running clears previous allocations
-    for the specified semester(s) and re-allocates.
+    If the semester already has allocations, the response is HTTP 409 and nothing
+    changes, unless replace_existing is true. Replacing them also removes manual
+    overrides. Other semesters are never changed.
     """
-    # ================================================================
-    # CLEANUP: Reset state and clear allocations for fresh run
-    # ================================================================
-    from app.db.session import get_transaction
-    from sqlalchemy import text
-    
-    with get_transaction() as session:
-        # Reset all semesters to CLOSED (except FROZEN)
-        session.execute(
-            text("UPDATE semester SET state = 'CLOSED', allocated_at = NULL WHERE state != 'FROZEN'")
-        )
-        
-        # Clear all allocations for non-FROZEN semesters
-        session.execute(
-            text("""
-                DELETE FROM allocation 
-                WHERE subject_offering_id IN (
-                    SELECT so.id FROM subject_offering so
-                    JOIN semester sem ON sem.id = so.semester_id
-                    WHERE sem.state != 'FROZEN'
-                )
-            """)
-        )
-        
-        session.commit()
-    
-    logger.info("Cleanup complete: All non-FROZEN semesters reset to CLOSED, allocations cleared")
-    
     if scope is None:
         scope = AllocationScope()
     
@@ -88,9 +62,7 @@ async def run_allocation(
         # Single semester allocation
         resolved_semester_ids = [scope.semester_id]
     elif scope.academic_year:
-        # Multi-semester allocation - allocate the semester from active cycle
-        from app.db.session import get_transaction
-        from sqlalchemy import text
+        # Allocate the semester from the active cycle
         from app.admin.cycle_service_new import get_active_cycle
         
         # Get active cycle to validate
@@ -134,7 +106,8 @@ async def run_allocation(
                 semester_type=None,  # No longer used
                 academic_cycle_id=None,  # No longer used
                 program_id=scope.program_id,
-                semester_id=sem_id
+                semester_id=sem_id,
+                replace_existing=scope.replace_existing
             )
         except Exception as e:
             logger.error(f"Allocation engine failed for semester {sem_id}: {e}", exc_info=True)
@@ -144,7 +117,10 @@ async def run_allocation(
             )
         
         if not result["success"]:
-            raise HTTPException(status_code=400, detail=result["message"])
+            raise HTTPException(
+                status_code=409 if result.get("existing_allocations") else 400,
+                detail=result["message"],
+            )
         
         # Aggregate results
         all_allocations.extend(result["allocations"])
@@ -152,17 +128,6 @@ async def run_allocation(
         total_subjects += result["subjects_total"]
         total_assigned += result["subjects_assigned"]
         total_unassigned += result["subjects_unassigned"]
-    
-    # ================================================================
-    # MARK ALL SEMESTERS AS ALLOCATED AFTER SUCCESSFUL COMPLETION
-    # ================================================================
-    with get_transaction() as session:
-        session.execute(
-            text("UPDATE semester SET state = 'ALLOCATED', allocated_at = now()")
-        )
-        session.commit()
-    
-    logger.info("All semesters marked as ALLOCATED after successful allocation")
     
     # Get final workload summary (computed across all allocated semesters)
     # Use the last result's workload_summary since it's computed from ALL allocations
@@ -199,49 +164,36 @@ async def run_all_open_semesters(
     coordinator_id: int = Depends(get_current_coordinator_id),
 ):
     """
-    Run allocation for ALL open cycles at once.
-    Processes all cycles with status='OPEN' regardless of academic year.
+    Run allocation for every cycle with status='OPEN', one after another.
+
+    Stored allocations are never replaced here: an open semester that already has
+    some is reported as failed. Each semester is saved on its own, so one failure
+    does not undo the others. success is true only when every open semester was allocated; "results" says
+    what happened to each. If none could be allocated, the response is HTTP 400.
     """
     from app.db.session import get_transaction
     from sqlalchemy import text
     
-    # Get all open cycles
     with get_transaction() as session:
         open_cycles = session.execute(
             text("""
-                SELECT c.id, c.semester_id, ay.name as academic_year
+                SELECT c.id, c.semester_id, sem.label, ay.name AS academic_year
                 FROM cycle c
                 JOIN academic_year ay ON ay.id = c.academic_year_id
+                JOIN semester sem ON sem.id = c.semester_id
                 WHERE c.status = 'OPEN'
-                ORDER BY c.semester_id
+                ORDER BY ay.name, c.semester_id
             """)
         ).fetchall()
-        
-        if not open_cycles:
-            raise HTTPException(
-                status_code=400,
-                detail="No open cycles found. Please open cycles first."
-            )
-        
-        # Reset all non-FROZEN semesters and clear allocations
-        session.execute(
-            text("UPDATE semester SET state = 'CLOSED', allocated_at = NULL WHERE state != 'FROZEN'")
+    
+    if not open_cycles:
+        raise HTTPException(
+            status_code=400,
+            detail="No open cycles found. Please open cycles first."
         )
-        session.execute(
-            text("""
-                DELETE FROM allocation 
-                WHERE subject_offering_id IN (
-                    SELECT so.id FROM subject_offering so
-                    JOIN semester sem ON sem.id = so.semester_id
-                    WHERE sem.state != 'FROZEN'
-                )
-            """)
-        )
-        session.commit()
     
     logger.info(f"Running allocation for {len(open_cycles)} open cycles")
     
-    # Run allocation for each open cycle
     results = []
     total_assigned = 0
     total_unassigned = 0
@@ -250,41 +202,51 @@ async def run_all_open_semesters(
         try:
             result = allocation_service.run_allocation(
                 academic_year=cycle_row.academic_year,
-                semester_type=None,
-                academic_cycle_id=None,
-                program_id=None,
+                academic_cycle_id=cycle_row.id,
                 semester_id=cycle_row.semester_id
             )
-            
-            results.append({
-                "semester_id": cycle_row.semester_id,
-                "status": "success",
-                "assigned": result["subjects_assigned"],
-                "unassigned": result["subjects_unassigned"],
-            })
-            
-            total_assigned += result["subjects_assigned"]
-            total_unassigned += result["subjects_unassigned"]
-            
         except Exception as e:
-            logger.error(f"Failed to allocate semester {cycle_row.semester_id}: {e}")
-            results.append({
-                "semester_id": cycle_row.semester_id,
-                "status": "error",
-                "error": str(e),
-            })
+            logger.error(f"Failed to allocate semester {cycle_row.semester_id}: {e}", exc_info=True)
+            result = {
+                "success": False,
+                "message": "Allocation stopped because of a server error.",
+                "subjects_assigned": 0,
+                "subjects_unassigned": 0,
+            }
+        
+        entry = {
+            "semester_id": cycle_row.semester_id,
+            "semester_label": cycle_row.label,
+            "academic_year": cycle_row.academic_year,
+            "status": "success" if result["success"] else "failed",
+            "assigned": result["subjects_assigned"],
+            "unassigned": result["subjects_unassigned"],
+        }
+        if not result["success"]:
+            entry["error"] = result["message"]
+        results.append(entry)
+        
+        total_assigned += result["subjects_assigned"]
+        total_unassigned += result["subjects_unassigned"]
     
-    # Mark all semesters as ALLOCATED
-    with get_transaction() as session:
-        session.execute(
-            text("UPDATE semester SET state = 'ALLOCATED', allocated_at = now()")
-        )
-        session.commit()
+    failed = [r for r in results if r["status"] == "failed"]
+    reasons = "; ".join(f"Semester {r['semester_label']}: {r['error']}" for r in failed)
+    
+    if len(failed) == len(results):
+        raise HTTPException(status_code=400, detail=f"No semester was allocated. {reasons}")
+    
+    message = (
+        f"Allocated {len(results) - len(failed)} of {len(results)} open semesters: "
+        f"{total_assigned} assigned, {total_unassigned} unassigned"
+    )
+    if failed:
+        message += f". Not allocated: {reasons}"
     
     return {
-        "success": True,
-        "message": f"Allocated {len(open_cycles)} semesters: {total_assigned} assigned, {total_unassigned} unassigned",
-        "semesters_processed": len(open_cycles),
+        "success": not failed,
+        "message": message,
+        "semesters_processed": len(results) - len(failed),
+        "semesters_failed": len(failed),
         "subjects_total": total_assigned + total_unassigned,
         "subjects_assigned": total_assigned,
         "subjects_unassigned": total_unassigned,

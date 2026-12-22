@@ -57,8 +57,7 @@ def _run_allocation_for_semester(
     semester_type: str,
     semester_id: int,
     semester_label: str,
-    semester_capacity: dict,
-    program_id: int | None = None
+    semester_capacity: dict
 ) -> dict:
     """
     Run allocation for a single semester.
@@ -133,12 +132,9 @@ def _run_allocation_for_semester(
                 WHERE c.id = :cid
                   AND so.is_active = true
                   AND so.semester_id = :sem_id
+                ORDER BY so.id
         """
         offering_params = {"cid": cycle_id, "sem_id": semester_id}
-        if program_id is not None:
-            offering_sql += "  AND so.program_id = :pid\n"
-            offering_params["pid"] = program_id
-        offering_sql += "  ORDER BY so.id"
         
         offering_rows = session.execute(
             text(offering_sql), offering_params
@@ -438,12 +434,79 @@ def _run_allocation_for_semester(
     }
 
 
+def _failure(message: str) -> dict:
+    """Result of a run that changed nothing."""
+    return {
+        "success": False,
+        "message": message,
+        "subjects_total": 0, "subjects_assigned": 0, "subjects_unassigned": 0,
+        "faculty_overloaded": 0, "faculty_underloaded": 0, "faculty_balanced": 0,
+        "allocations": [], "unallocated": [], "workload_summary": [],
+    }
+
+
+def _refuse_to_replace(semester_label: str, existing: int) -> dict:
+    """Result of a run that would have replaced stored allocations."""
+    return _failure(
+        f"Semester {semester_label} already has {existing} allocations. Running again would "
+        "replace all of them, including manual changes."
+    ) | {"existing_allocations": existing}
+
+
+def _count_allocations(session, cycle_id: int) -> int:
+    """Stored allocations that a run for this cycle would replace."""
+    return session.execute(
+        text("""
+            SELECT COUNT(*) FROM allocation a
+            JOIN subject_offering so ON so.id = a.subject_offering_id
+            JOIN cycle c ON c.academic_year_id = so.academic_year_id
+                        AND c.semester_id = so.semester_id
+            WHERE c.id = :cid
+        """),
+        {"cid": cycle_id},
+    ).scalar()
+
+
+def _find_target_cycle(session, semester_id: int, academic_year: str | None):
+    """
+    Find the cycle to allocate for a semester: the open one, or one that is
+    allocated but not yet approved, which may be run again.
+
+    is_frozen is true when the HOD froze the semester itself. A freeze that came
+    with approving the same semester in another academic year does not count.
+
+    Returns a row (id, academic_year, semester_label, is_frozen) or None.
+    """
+    return session.execute(
+        text("""
+            SELECT c.id, ay.name, sem.label,
+                   sem.state = 'FROZEN' AND NOT EXISTS (
+                       SELECT 1 FROM cycle other
+                       WHERE other.semester_id = sem.id
+                         AND other.id <> c.id
+                         AND other.status = 'FROZEN'
+                         AND other.frozen_at = sem.frozen_at
+                   ) AS is_frozen
+            FROM cycle c
+            JOIN academic_year ay ON ay.id = c.academic_year_id
+            JOIN semester sem ON sem.id = c.semester_id
+            WHERE c.semester_id = :sem_id
+              AND c.status IN ('OPEN', 'ALLOCATED')
+              AND (CAST(:year AS VARCHAR) IS NULL OR ay.name = :year)
+            ORDER BY CASE c.status WHEN 'OPEN' THEN 1 ELSE 2 END, ay.name DESC
+            LIMIT 1
+        """),
+        {"sem_id": semester_id, "year": academic_year},
+    ).fetchone()
+
+
 def run_allocation(
     academic_year: str | None = None, 
     semester_type: str | None = None,  # DEPRECATED: No longer used, kept for API compatibility
     academic_cycle_id: int | None = None,
     program_id: int | None = None,
-    semester_id: int | None = None
+    semester_id: int | None = None,
+    replace_existing: bool = False
 ) -> dict:
     """
     Run the complete allocation engine for a SINGLE SEMESTER.
@@ -460,6 +523,13 @@ def run_allocation(
     NOTE: semester_type parameter is deprecated and ignored.
     The system now uses semester_id (1-6) instead of semester_type (ODD/EVEN).
     
+    Stored allocations, which may include manual overrides, are replaced only
+    with replace_existing=True. Otherwise the run changes nothing and the result
+    has "existing_allocations" set to their number.
+
+    program_id is refused: a run covers the whole semester, so saving one
+    programme's result would remove the allocations of all the others.
+
     Steps:
     1. Validate semester selection
     2. Load staff with workload norms
@@ -476,164 +546,56 @@ def run_allocation(
         dict with allocation results, unallocated list, workload summaries
     """
     # ================================================================
-    # CYCLE LOCK GUARD: Block writes after HOD approval
+    # RESOLVE TARGET SEMESTER AND ITS OWN CYCLE
     # ================================================================
-    from app.reports.cycle_guard import require_cycle_unlocked
-    try:
-        require_cycle_unlocked()
-    except RuntimeError as e:
-        return {
-            "success": False,
-            "message": str(e),
-            "subjects_total": 0, "subjects_assigned": 0, "subjects_unassigned": 0,
-            "faculty_overloaded": 0, "faculty_underloaded": 0, "faculty_balanced": 0,
-            "allocations": [], "unallocated": [], "workload_summary": [],
-        }
+    if not semester_id:
+        return _failure("semester_id is required for allocation. Please specify which semester to allocate.")
 
-    # ================================================================
-    # CYCLE GUARD: Resolve active academic cycle
-    # ================================================================
-    from app.admin.cycle_service_new import get_active_cycle
-    active_cycle = get_active_cycle()
-    if active_cycle is None:
-        return {
-            "success": False,
-            "message": "No active academic cycle. Create and activate one first.",
-            "subjects_total": 0, "subjects_assigned": 0, "subjects_unassigned": 0,
-            "faculty_overloaded": 0, "faculty_underloaded": 0, "faculty_balanced": 0,
-            "allocations": [], "unallocated": [], "workload_summary": [],
-        }
-    
-    # Use cycle values (override params for safety)
-    if academic_cycle_id and academic_cycle_id != active_cycle["id"]:
-        return {
-            "success": False,
-            "message": f"Must run allocation for the active academic cycle (ID {active_cycle['id']}).",
-            "subjects_total": 0, "subjects_assigned": 0, "subjects_unassigned": 0,
-            "faculty_overloaded": 0, "faculty_underloaded": 0, "faculty_balanced": 0,
-            "allocations": [], "unallocated": [], "workload_summary": [],
-        }
+    if program_id is not None:
+        return _failure(
+            "Allocation runs for a whole semester. Running a single programme is not "
+            "supported, because it would remove the allocations of the other programmes."
+        )
 
-    if academic_year:
-        # Verify provided academic_year matches active cycle
-        if academic_year != active_cycle["academic_year"]:
-            return {
-                "success": False,
-                "message": f"Must run allocation for the active academic cycle ({active_cycle['academic_year']}).",
-                "subjects_total": 0, "subjects_assigned": 0, "subjects_unassigned": 0,
-                "faculty_overloaded": 0, "faculty_underloaded": 0, "faculty_balanced": 0,
-                "allocations": [], "unallocated": [], "workload_summary": [],
-            }
-
-    cycle_id = active_cycle["id"]
-    # Always resolve these from the active cycle so they're never None
-    academic_year = active_cycle["academic_year"]
-    # Convert semester_id to semester_type for workload_summary (legacy schema)
-    # ODD semesters: I, III, V (1, 3, 5)
-    # EVEN semesters: II, IV, VI (2, 4, 6)
-    semester_type = "ODD" if active_cycle["semester_id"] in (1, 3, 5) else "EVEN"
-    
-    # ================================================================
-    # RESOLVE TARGET SEMESTER
-    # ================================================================
-    target_semester_id = None
-    target_semester_label = None
-    
-    if semester_id:
-        # Direct semester ID provided
-        with get_transaction() as session:
-            sem_row = session.execute(
-                text("SELECT id, label FROM semester WHERE id = :sid"),
-                {"sid": semester_id}
-            ).fetchone()
-            
-            if not sem_row:
-                return {
-                    "success": False,
-                    "message": f"Semester ID {semester_id} not found.",
-                    "subjects_total": 0, "subjects_assigned": 0, "subjects_unassigned": 0,
-                    "faculty_overloaded": 0, "faculty_underloaded": 0, "faculty_balanced": 0,
-                    "allocations": [], "unallocated": [], "workload_summary": [],
-                }
-            
-            target_semester_id = sem_row[0]
-            target_semester_label = sem_row[1]
-    else:
-        # No semester_id provided - return error (PHASE 1: require explicit semester)
-        return {
-            "success": False,
-            "message": "semester_id is required for allocation. Please specify which semester to allocate.",
-            "subjects_total": 0, "subjects_assigned": 0, "subjects_unassigned": 0,
-            "faculty_overloaded": 0, "faculty_underloaded": 0, "faculty_balanced": 0,
-            "allocations": [], "unallocated": [], "workload_summary": [],
-        }
-    
-    logger.info(f"Running allocation for Semester {target_semester_label} (ID {target_semester_id})")
-    
-    # ================================================================
-    # PHASE 2: Validate semester state (must be CLOSED, not ALLOCATED or FROZEN)
-    # ================================================================
-    from app.coordinator.semester_state_service import get_semester_state, SemesterState, mark_semester_allocated
-    
-    semester_info = get_semester_state(target_semester_id)
-    if not semester_info:
-        return {
-            "success": False,
-            "message": f"Semester {target_semester_id} not found",
-            "subjects_total": 0, "subjects_assigned": 0, "subjects_unassigned": 0,
-            "faculty_overloaded": 0, "faculty_underloaded": 0, "faculty_balanced": 0,
-            "allocations": [], "unallocated": [], "workload_summary": [],
-        }
-    
-    current_state = semester_info["state"]
-    
-    if current_state == SemesterState.FROZEN:
-        return {
-            "success": False,
-            "message": "Cannot run allocation: Semester is FROZEN (finalized by HOD). No modifications allowed.",
-            "subjects_total": 0, "subjects_assigned": 0, "subjects_unassigned": 0,
-            "faculty_overloaded": 0, "faculty_underloaded": 0, "faculty_balanced": 0,
-            "allocations": [], "unallocated": [], "workload_summary": [],
-        }
-    
-    if current_state == SemesterState.ALLOCATED:
-        return {
-            "success": False,
-            "message": "Cannot run allocation: Semester is already ALLOCATED. Reopen semester first to rerun allocation.",
-            "subjects_total": 0, "subjects_assigned": 0, "subjects_unassigned": 0,
-            "faculty_overloaded": 0, "faculty_underloaded": 0, "faculty_balanced": 0,
-            "allocations": [], "unallocated": [], "workload_summary": [],
-        }
-    
-    # ALLOW OPEN status - this is the normal state when preferences are collected
-    if current_state not in (SemesterState.OPEN, SemesterState.CLOSED):
-        return {
-            "success": False,
-            "message": f"Cannot run allocation: Semester must be OPEN or CLOSED (currently {current_state})",
-            "subjects_total": 0, "subjects_assigned": 0, "subjects_unassigned": 0,
-            "faculty_overloaded": 0, "faculty_underloaded": 0, "faculty_balanced": 0,
-            "allocations": [], "unallocated": [], "workload_summary": [],
-        }
-    
-    # ================================================================
-    # FIX 1: CHECK IF ANY PREFERENCES EXIST BEFORE RUNNING ALLOCATION
-    # ================================================================
     with get_transaction() as session:
+        cycle = _find_target_cycle(session, semester_id, academic_year)
+        if cycle is None:
+            return _failure(
+                f"Semester {semester_id} has no open or allocated cycle"
+                f"{f' in {academic_year}' if academic_year else ''}. "
+                "Approved and closed semesters cannot be allocated."
+            )
+
+        cycle_id, academic_year, target_semester_label, is_frozen = cycle
+        target_semester_id = semester_id
+
+        if academic_cycle_id and academic_cycle_id != cycle_id:
+            return _failure(f"Must run allocation for this semester's cycle (ID {cycle_id}).")
+        if is_frozen:
+            return _failure("Cannot run allocation: Semester is FROZEN (finalized by HOD). No modifications allowed.")
+
+        existing = _count_allocations(session, cycle_id)
+        if existing and not replace_existing:
+            return _refuse_to_replace(target_semester_label, existing)
+
         pref_count = session.execute(
             text("SELECT COUNT(*) FROM faculty_preference WHERE cycle_id = :cid"),
             {"cid": cycle_id}
         ).scalar()
-        
         if pref_count == 0:
-            return {
-                "success": False,
-                "message": "No preferences submitted yet. Ask faculty to submit preferences before running allocation.",
-                "subjects_total": 0, "subjects_assigned": 0, "subjects_unassigned": 0,
-                "faculty_overloaded": 0, "faculty_underloaded": 0, "faculty_balanced": 0,
-                "allocations": [], "unallocated": [], "workload_summary": [],
-            }
-        
-        logger.info(f"Found {pref_count} preferences for cycle {cycle_id}")
+            return _failure(
+                "No preferences submitted yet. Ask faculty to submit preferences before running allocation."
+            )
+
+    # Convert semester_id to semester_type for workload_summary (legacy schema)
+    # ODD semesters: I, III, V (1, 3, 5)
+    # EVEN semesters: II, IV, VI (2, 4, 6)
+    semester_type = "ODD" if target_semester_id in (1, 3, 5) else "EVEN"
+
+    logger.info(
+        f"Running allocation for Semester {target_semester_label} (ID {target_semester_id}): "
+        f"cycle {cycle_id}, {pref_count} preferences"
+    )
     
     # ================================================================
     # LOAD STAFF CAPACITY (SINGLE SEMESTER SCOPE)
@@ -676,18 +638,49 @@ def run_allocation(
         semester_type=semester_type,
         semester_id=target_semester_id,
         semester_label=target_semester_label,
-        semester_capacity=staff_capacity,
-        program_id=program_id
+        semester_capacity=staff_capacity
     )
     
     all_allocations = sem_result["allocations"]
     all_unallocated = sem_result["unallocated"]
+
+    if not all_allocations:
+        # Keep whatever is stored: an empty result must not replace an earlier one
+        # or mark the semester as allocated.
+        return _failure(
+            f"No subjects could be allocated for Semester {target_semester_label} "
+            f"({sem_result['total']} subjects considered)."
+        )
     
     # ================================================================
     # PERSIST ALLOCATION RESULTS (SINGLE SEMESTER)
     # HARDENING: Ensure idempotent operation - clear stale data for THIS semester only
     # ================================================================
     with get_transaction() as session:
+        # Claim the cycle first. This locks its row until commit, so a second run
+        # waits, and an approval that finished in the meantime is not overwritten.
+        # Everything below is one transaction: a failure keeps the previous result.
+        claimed = session.execute(
+            text("""
+                UPDATE cycle SET status = 'ALLOCATED'
+                WHERE id = :cid AND status IN ('OPEN', 'ALLOCATED')
+            """),
+            {"cid": cycle_id}
+        ).rowcount
+        if not claimed:
+            return _failure(f"Semester {target_semester_label} was approved or closed during allocation.")
+
+        # Checked again under the lock: another run may have finished meanwhile.
+        existing = _count_allocations(session, cycle_id)
+        if existing and not replace_existing:
+            session.rollback()
+            return _refuse_to_replace(target_semester_label, existing)
+
+        session.execute(
+            text("UPDATE semester SET state = 'ALLOCATED', allocated_at = now() WHERE id = :sid"),
+            {"sid": target_semester_id}
+        )
+
         # Clear existing allocations for this specific semester ONLY
         # CRITICAL: Maintains single-semester isolation
         deleted_allocs = session.execute(
@@ -836,6 +829,7 @@ def run_allocation(
                     f'"semester_label": "{target_semester_label}", '
                     f'"total_assigned": {len(all_allocations)}, '
                     f'"total_unassigned": {len(all_unallocated)}, '
+                    f'"replaced": {deleted_allocs}, '
                     f'"overloaded": {overloaded}, '
                     f'"underloaded": {underloaded}}}'
                 )
@@ -855,22 +849,6 @@ def run_allocation(
             f"  Faculty: {overloaded} overloaded, {underloaded} underloaded, {balanced} balanced"
         )
         logger.info("=" * 60)
-    
-    # ================================================================
-    # PHASE 2: Mark ALL semesters as ALLOCATED and update cycle status
-    # ================================================================
-    with get_transaction() as session:
-        session.execute(
-            text("UPDATE semester SET state = 'ALLOCATED', allocated_at = now()")
-        )
-        # Update cycle status to ALLOCATED after successful allocation
-        session.execute(
-            text("UPDATE cycle SET status = 'ALLOCATED' WHERE id = :cid"),
-            {"cid": cycle_id}
-        )
-        session.commit()
-    
-    logger.info("All semesters marked as ALLOCATED, cycle status updated to ALLOCATED")
     
     return {
         "success": True,

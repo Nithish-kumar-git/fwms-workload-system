@@ -65,7 +65,7 @@ export const deletePreference = (id: number) => api.delete(`/preferences/${id}`)
 export const getPreferenceStatus = () => api.get('/preferences/status');
 
 // ─── Allocation ───
-export const runAllocation = (data: { academic_year: string; semester_id: number; program_id: number | null }) =>
+export const runAllocation = (data: { academic_year: string; semester_id: number; replace_existing?: boolean }) =>
     api.post('/allocation/run', data);
 
 export const runAllocationForAllSemesters = (data: { academic_year: string }) =>
