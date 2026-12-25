@@ -1,176 +1,115 @@
-# 🎓 Faculty Workload Management System (FWMS)
+![Faculty Workload Management System: preferences, allocation and approval](docs/header.jpg)
 
-> A full-stack web app for managing faculty teaching workload allocation
-> at Hindustan University — replacing manual Excel-based tracking.
+# Faculty Workload Management System (FWMS)
 
-[![Recruiter Demo](https://img.shields.io/badge/Recruiter%20Demo-Visit%20App-blue?style=for-the-badge)](https://fwms-recruiter-demo.vercel.app/)
-[![FastAPI](https://img.shields.io/badge/Backend-FastAPI-009688?style=for-the-badge)](https://fastapi.tiangolo.com)
-[![React](https://img.shields.io/badge/Frontend-React%2019-61DAFB?style=for-the-badge)](https://react.dev)
-[![PostgreSQL](https://img.shields.io/badge/Database-PostgreSQL-4169E1?style=for-the-badge)](https://neon.tech)
+Replaces spreadsheet tracking of a university department's teaching workload. Faculty rank the subjects they want, an allocation engine assigns them within workload norms, and the head of department approves the result.
 
-## 🔗 Public deployments
+**[Open the demo](https://fwms-recruiter-demo.vercel.app/)** (synthetic data, pick a role to sign in) · [Case study](https://nithish-portfolio-seven.vercel.app/work/fwms/) · [Project handoff](docs/PROJECT_HANDOFF.md) · [Changelog](CHANGELOG.md)
 
-| | |
+> The demo's backend sleeps when idle, so the first load can take about 30 seconds.
+
+## What it does
+
+- **Preferences:** faculty rank up to five subjects while a preference window is open.
+- **Allocation:** first preferences are handled first, then the rest, then a five-pass fallback that relaxes one constraint at a time.
+- **Workload norms:** Professor 12 hours, Associate Professor 14, Assistant Professor 16.
+- **Review:** coordinators and the head of department can override any assignment.
+- **Final approval:** stored as a permanent snapshot for each semester, and locked until every subject is assigned.
+- **Reports:** faculty workload with Excel and PDF export.
+- **Curriculum upload:** subjects from XLSX or DOCX files.
+- **Several departments, shifts and sections**, with odd and even semester cycles.
+
+## Screenshots
+
+| Login | Head of department dashboard |
 |---|---|
-| **Recruiter-demo frontend (isolated synthetic data)** | https://fwms-recruiter-demo.vercel.app/ |
-| **Recruiter-demo backend health** | https://fwms-workload-system-1.onrender.com/api/health |
-| **Institutional application** | https://fwms-workload-system.vercel.app |
-| **Institutional API docs** | https://fwms-workload-system.onrender.com/docs |
-| **Recruiter-demo sign-in** | Select a synthetic demo role; no institutional account is used |
+| ![Login page](docs/screenshots/login.png) | ![Dashboard](docs/screenshots/dashboard.png) |
 
-> ⚠️ Backend on Render free tier — first load after inactivity takes ~30s.
-> The login page will show a "waking up" notice automatically.
-
-The recruiter demo is a separate synthetic-data environment. It is not evidence
-of institutional adoption or production readiness. See
-[Recruiter demo notes](docs/RECRUITER_DEMO.md) for release evidence and limits.
-The dedicated backend does not publish interactive API documentation.
-
----
-
-## ✨ Features
-
-- 🔐 **Google OAuth** login for university staff (@hindustanuniv.ac.in)
-- 👥 **Role-based access** — Admin / HOD / Coordinator / Faculty
-- 📋 **Subject preference system** — faculty rank preferences (1–5)
-- 📊 **Workload allocation** with teaching norm enforcement:
-  Professor 12h · Associate Professor 14h · Assistant Professor 16h
-- 📤 **Excel export** of finalized semester workload reports
-- 🔄 **Multi-semester cycle** management (Odd / Even switching)
-- 🏫 **Multi-shift, multi-section, multi-department** support
-- ⏳ **Cold start detection** — login page auto-detects backend wake-up
-
----
-
-## 📸 Screenshots
-
-> 💡 **Institutional application:** Visit the [institutional login](https://fwms-workload-system.vercel.app/login) only for its configured university workflow. Use the recruiter-demo link above for the isolated synthetic-data experience.
-
-| Login Page | HOD Dashboard |
+| Workload allocation | Subject preferences |
 |---|---|
-| ![Login](docs/screenshots/login.png) | ![Dashboard](docs/screenshots/dashboard.png) |
+| ![Workload allocation](docs/screenshots/workload.png) | ![Subject preferences](docs/screenshots/preferences.png) |
 
-| Workload Allocation | Subject Preferences |
-|---|---|
-| ![Workload](docs/screenshots/workload.png) | ![Preferences](docs/screenshots/preferences.png) |
+## How it fits together
 
----
-
-## 📊 Analytics Dashboard (Power BI)
-
-- 🖥️ **3-page interactive dashboard** built on top of the FWMS workload data
-- 1️⃣ **Page 1 — Faculty Workload Overview**: KPI cards, overload distribution, faculty-level detail table
-- 2️⃣ **Page 2 — Department Summary**: designation-wise workload comparison, deviation analysis
-- 3️⃣ **Page 3 — Program Analysis**: UG vs PG workload split, program-level teaching hour distribution
-- 🧮 **Built using DAX measures**, custom KPI cards, and cross-page navigation
-- 🗄️ **Data sourced** from the FWMS Neon PostgreSQL database via CSV export
-
----
-
-## 📌 Current status (22 Dec 2026)
-
-Production runs on Vercel + Render and deploys from `main`. Demo login is not available on the institutional deployment. See **[docs/PROJECT_HANDOFF.md](docs/PROJECT_HANDOFF.md)** for deployments, recent changes and release steps.
-
----
-
-## 🛠 Tech Stack
+```mermaid
+flowchart LR
+    F[Faculty] -->|ranked preferences| UI[React app]
+    C[Timetable coordinator] -->|run and override| UI
+    H[Head of department] -->|review and approve| UI
+    UI -->|signed token| API[FastAPI]
+    G[Google sign-in] --> API
+    API --> E[Allocation engine]
+    E --> DB[(PostgreSQL)]
+    API --> DB
+    DB --> R[Reports and exports]
+```
 
 | Layer | Technology |
 |---|---|
-| Frontend | React 19 + TypeScript + Vite 7 |
-| Backend | FastAPI (Python 3.12) + Uvicorn |
-| Database | PostgreSQL on Neon (serverless) |
-| Auth | Google OAuth 2.0 + JWT (HS256) |
-| Containerization | Docker + Docker Compose |
-| Frontend Hosting | Vercel (auto-deploy from main) |
-| Backend Hosting | Render (Docker, free tier) |
-| Schema Management | Raw SQL migrations 001–040 (+ `schema.sql`), each applied once via the `schema_migrations` ledger — no ORM |
+| Frontend | React 19, TypeScript, Vite 7 |
+| Backend | FastAPI, Python 3.12, raw SQL with no ORM |
+| Database | PostgreSQL on Neon |
+| Sign-in | Google OAuth 2.0, limited to university accounts, then a signed JWT |
+| Schema | SQL migrations `001` to `040`, each applied once and recorded in a `schema_migrations` ledger |
+| Hosting | Vercel (frontend), Render with Docker (backend) |
 
----
+There are three roles, checked on the server: `faculty`, `tt_coordinator` and `hod`.
 
-## 🚀 Local Development
+## Deployments
+
+| | Address | Data |
+|---|---|---|
+| **Demo** | [fwms-recruiter-demo.vercel.app](https://fwms-recruiter-demo.vercel.app/) | Synthetic, with its own backend and database |
+| **Institutional app** | [fwms-workload-system.vercel.app](https://fwms-workload-system.vercel.app) | University sign-in only |
+
+The demo is not evidence of institutional adoption or production readiness. See the [demo notes](docs/RECRUITER_DEMO.md). A push to `main` deploys the institutional app.
+
+## Run it locally
 
 ```bash
-# Clone
 git clone https://github.com/Nithish-kumar-git/fwms-workload-system
 cd fwms-workload-system
+cp .env.example .env          # fill in the values below
+docker-compose up --build     # API on http://localhost:8000, docs at /docs
 
-# Backend
-cp .env.example .env    # fill in DATABASE_URL, SECRET_KEY, etc.
-docker-compose up --build
-# API at http://localhost:8000 | Docs at http://localhost:8000/docs
-
-# Frontend (separate terminal)
-cd frontend && npm install && npm run dev
-# App at http://localhost:5173
+# in a second terminal
+cd frontend && npm ci && npm run dev   # http://localhost:5173
 ```
 
-See [docs/DOCKER.md](docs/DOCKER.md) and [docs/OAUTH_SETUP.md](docs/OAUTH_SETUP.md).
+| Variable | Purpose |
+|---|---|
+| `DATABASE_URL` | PostgreSQL connection |
+| `SECRET_KEY` | Signs the login tokens |
+| `GOOGLE_CLIENT_ID` | Google sign-in |
+| `FRONTEND_URL` | Allowed browser origin |
+| `VITE_API_URL` | Backend address, read when the frontend is built |
 
----
+The full list is in `.env.example`. More setup help: [Docker](docs/DOCKER.md) and [Google sign-in](docs/OAUTH_SETUP.md).
 
-## 📁 Project Structure
-
-```
-fwms-workload-system/
- ├── app/                   # FastAPI backend
- │   ├── auth/              # Google OAuth + JWT
- │   ├── core/              # Config, DB, middleware
- │   └── routers/           # API route handlers
- ├── frontend/src/          # React + TypeScript
- │   ├── api/               # Axios API client
- │   ├── components/        # Reusable UI components
- │   └── pages/             # Page components
- ├── migrations/            # SQL schema files 001–040 + schema.sql
- ├── docs/                  # Setup guides
- ├── Dockerfile
- ├── docker-compose.yml
- └── startup.sh             # Runs migrations then starts API
-```
-
----
-
-## 🧪 Testing
+## Tests
 
 ```bash
-# Install test dependencies
-pip install pytest httpx
-
-# Run all tests
-pytest tests/ -v
-
-# Run specific test file
-pytest tests/test_health.py -v
-
-# Run with coverage
-pip install pytest-cov
-pytest tests/ --cov=app --cov-report=html
+pip install -r requirements.txt
+python -m pytest -q tests/test_security_gates.py   # no database needed
+python -m pytest -q tests/                         # needs DATABASE_URL
+cd frontend && npm run build
 ```
 
-**Test Coverage:**
-- Health endpoint (service status)
-- Demo login gate (disabled unless `DEMO_LOGIN_ENABLED=true`; refused in production)
-- Security gates (`tests/test_security_gates.py`, run in CI without a database)
-- Authentication & authorization (JWT validation)
-- Integration tests (window lifecycle, FCFS)
+GitHub Actions runs the security, final approval and allocation tests, the frontend build and dependency audits on every pull request. The dependency audit is currently red because of a Pillow advisory with no fixed release; FWMS does not use the affected function.
 
----
+## Project layout
 
-## 🔑 Key Environment Variables
+```text
+app/          FastAPI backend, one folder per area (auth, allocation, preference, reports, ...)
+frontend/     React and TypeScript client
+migrations/   SQL migrations and schema.sql
+tests/        pytest suite
+docs/         Setup guides, handoff and demo notes
+startup.sh    Applies new migrations, then starts the API
+```
 
-| Variable | Description |
-|---|---|
-| `DATABASE_URL` | PostgreSQL connection string |
-| `SECRET_KEY` | JWT signing secret |
-| `GOOGLE_CLIENT_ID` | OAuth client ID |
-| `FRONTEND_URL` | Allowed CORS origin |
-| `VITE_API_URL` | Backend URL (set in Vercel dashboard) |
+A three-page Power BI dashboard (faculty overview, department summary and programme analysis) was built on data exported from FWMS. It is not part of this repository.
 
-Full list in `.env.example`.
-
----
-
-## 📄 License
+## License
 
 MIT
-
