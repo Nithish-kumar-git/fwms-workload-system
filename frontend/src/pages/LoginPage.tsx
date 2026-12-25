@@ -202,7 +202,7 @@ export default function LoginPage() {
                             50% { opacity: 0.8; }
                         }
                     `}</style>
-                    ⏳ Backend waking up — free tier cold start (~30 sec). Please wait...
+                    ⏳ Backend waking up — the free server sleeps when idle and can take up to a minute. Please wait...
                 </div>
             )}
 
@@ -263,10 +263,10 @@ export default function LoginPage() {
                     </div>
                 )}
 
-                {/* Google Sign In Button */}
-                <button
+                {/* Google sign-in is hidden in the synthetic demo, where it can never work */}
+                {!isSyntheticDemo && <button
                     onClick={handleGoogleLogin}
-                    disabled={!!loading || !isBackendReady || isSyntheticDemo}
+                    disabled={!!loading || !isBackendReady}
                     style={{
                         width: '100%',
                         display: 'flex',
@@ -285,23 +285,23 @@ export default function LoginPage() {
                         opacity: !isBackendReady ? 0.6 : 1,
                     }}
                 >
-                    {!isSyntheticDemo && <img src="https://www.google.com/favicon.ico" width="16" height="16" alt="Google" />}
-                    {isSyntheticDemo ? 'Google sign-in unavailable in synthetic demo' :
-                        (!isBackendReady ? 'Connecting...' : (loading === 'google' ? 'Signing in...' : 'Sign in with Google'))}
-                </button>
+                    <img src="https://www.google.com/favicon.ico" width="16" height="16" alt="Google" />
+                    {!isBackendReady ? 'Connecting...' : (loading === 'google' ? 'Signing in...' : 'Sign in with Google')}
+                </button>}
 
                 <p style={{
                     fontSize: '11px',
-                    color: '#d1d5db',
+                    color: '#6b7280',
                     marginTop: '20px'
                 }}>{isSyntheticDemo ? 'Synthetic accounts only. Do not enter institutional data.' : '@hindustanuniv.ac.in accounts only'}</p>
 
                 {/* Demo Login Button */}
                 <div style={{ marginTop: '24px' }}>
                     {isSyntheticDemo && (
-                        <label style={{ display: 'block', marginBottom: '8px' }}>
-                            Synthetic demo role{' '}
+                        <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px', fontSize: '14px', color: '#374151' }}>
+                            View the demo as
                             <select value={demoRole} disabled={!!loading}
+                                style={{ padding: '8px 12px', border: '1px solid #d1d5db', borderRadius: '8px', background: 'white', fontSize: '14px' }}
                                 onChange={event => setDemoRole(event.target.value as typeof demoRole)}>
                                 <option value="hod">HOD</option>
                                 <option value="tt_coordinator">TT Coordinator</option>
@@ -319,12 +319,12 @@ export default function LoginPage() {
                             justifyContent: 'center',
                             gap: '10px',
                             padding: '11px 20px',
-                            background: 'white',
-                            border: '1px solid #e5e7eb',
+                            background: isSyntheticDemo ? '#2563eb' : 'white',
+                            border: isSyntheticDemo ? '1px solid #2563eb' : '1px solid #e5e7eb',
                             borderRadius: '10px',
                             fontSize: '14px',
                             fontWeight: '500',
-                            color: '#6b7280',
+                            color: isSyntheticDemo ? 'white' : '#6b7280',
                             cursor: (loading || !isBackendReady || (!isSyntheticDemo && !dedicatedDemoDestination)) ? 'not-allowed' : 'pointer',
                             boxShadow: '0 1px 2px rgba(0,0,0,0.04)',
                             opacity: (!isBackendReady || (!isSyntheticDemo && !dedicatedDemoDestination)) ? 0.6 : 1,

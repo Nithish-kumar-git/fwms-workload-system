@@ -22,6 +22,9 @@ from datetime import datetime
 
 logger = logging.getLogger(__name__)
 
+# Ranks 1-5, enforced by faculty_preference.preference_number.
+MAX_PREFERENCES = 5
+
 
 def _resolve_active_cycle(session) -> tuple[str, int]:
     """
@@ -696,11 +699,15 @@ def get_preference_overview() -> dict:
                 {"staff_id": staff_id, "year": academic_year, "sem_id": semester_id}
             ).scalar() or 0
             
+            # Nobody can rank more than MAX_PREFERENCES subjects, so that is what a
+            # complete submission means, not a preference for every offering.
+            total_subjects = min(total_subjects, MAX_PREFERENCES)
+
             # Calculate submission status
             if total_subjects == 0:
                 status = "Not Submitted"
                 not_submitted_count += 1
-            elif submitted_preferences == total_subjects:
+            elif submitted_preferences >= total_subjects:
                 status = "Submitted"
                 submitted_count += 1
             elif submitted_preferences > 0:

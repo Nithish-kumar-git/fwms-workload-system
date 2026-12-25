@@ -239,3 +239,16 @@ If the institutional primary-key issue needs investigation, a separately authori
 operator must inspect the actual staff ID default, sequence ownership/current state,
 table maximum ID and triggers under controlled concurrent-write conditions. Do not
 run setval or infer sequence drift solely from the unique violation.
+
+## Showcase data
+
+`demo/showcase_data.sql` adds a fuller fictional department on top of `fixtures.sql`: 18 more
+faculty across three designations and both shifts, four programmes, 88 more offerings and ranked
+preferences. It is additive, runs once as schema owner and refuses any non-demo database.
+
+Allocations are not in the file. They come from running the allocation engine as the TT
+Coordinator, which gives 81 of 90 offerings assigned, 9 unassigned, and 8 overloaded,
+4 balanced and 11 underloaded faculty.
+
+A full run closes the cycle, and approval freezes it, so one visitor can leave the demo in a
+finished state for the next. To put it back, restore the Neon branch `showcase-baseline`.

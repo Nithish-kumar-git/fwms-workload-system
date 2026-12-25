@@ -57,14 +57,21 @@ async def run_all_open_semesters(
     results = batch["results"]
     assigned = sum(result["subjects_assigned"] for result in results)
     unassigned = sum(result["subjects_unassigned"] for result in results)
+    # Workload totals are shared by every semester of the same parity, so the last
+    # result for each parity already includes the earlier ones. Never add them up.
+    workload = {}
+    for result in results:
+        workload["ODD" if result["semester_label"] in ("I", "III", "V") else "EVEN"] = result
     return {
         "success": True,
         "message": f"Allocated {len(results)} semesters: {assigned} assigned, {unassigned} unassigned",
         "semesters_processed": len(results),
         "subjects_total": assigned + unassigned,
         "subjects_assigned": assigned, "subjects_unassigned": unassigned,
-        "faculty_overloaded": 0, "faculty_underloaded": 0, "faculty_balanced": 0,
-        "allocations": [], "unallocated": [],
+        **{key: sum(result[key] for result in workload.values())
+           for key in ("faculty_overloaded", "faculty_underloaded", "faculty_balanced")},
+        "allocations": [row for result in results for row in result["allocations"]],
+        "unallocated": [row for result in results for row in result["unallocated"]],
         "results": [{"semester_id": result["semester_id"], "status": "success",
                      "assigned": result["subjects_assigned"], "unassigned": result["subjects_unassigned"]}
                     for result in results],

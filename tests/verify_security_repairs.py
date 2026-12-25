@@ -325,6 +325,19 @@ class RepairsTests(unittest.TestCase):
         self.assertEqual(next(row for row in self.rows('semester') if row[0]==6)[2],'FROZEN')
         self.assertEqual(next(row for row in self.rows('semester') if row[0]==1)[2],'CLOSED')
 
+    def test_run_all_response_reports_real_totals_and_allocations(self):
+        response=self.client.post('/api/allocation/run-all',headers=self.headers())
+        self.assertEqual(response.status_code,200)
+        body=response.json()
+        self.assertEqual(len(body['allocations']),body['subjects_assigned'])
+        self.assertEqual(len(body['unallocated']),body['subjects_unassigned'])
+        self.assertGreater(body['subjects_assigned'],0)
+        # Semesters 2 and 4 share the EVEN bucket: each person is counted once.
+        staff=[row for row in self.rows('staff')]
+        counted=sum(body[key] for key in ('faculty_overloaded','faculty_underloaded','faculty_balanced'))
+        self.assertGreater(counted,0)
+        self.assertLessEqual(counted,len(staff))
+
     def test_failure_in_second_semester_rolls_back_first_semester_too(self):
         original=service._allocate_in_transaction
         def allocate(session,scope,program_id=None):
